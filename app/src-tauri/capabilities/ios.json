@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/mobile-schema.json",
+  "identifier": "ios",
+  "description": "The iOS app's event and bounded native adapter commands",
+  "platforms": ["iOS"],
+  "windows": ["main"],
+  "permissions": ["core:default", "photos-mobile:default"]
+}

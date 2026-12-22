@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>NSPhotoLibraryUsageDescription</key><string>Find and back up new photos and videos to your selected Proton account.</string>
+  <key>UIBackgroundModes</key><array><string>processing</string></array>
+  <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>eu.akoos.photos.ios.camera</string></array>
+  <key>NSFaceIDUsageDescription</key><string>Unlock your protected Photos for Proton session.</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+</dict></plist>

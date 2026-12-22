@@ -1,0 +1,2264 @@
+/*
+ * Photos for Proton
+ * Copyright (C) 2026 Akoos <https://akoos.eu>
+ *
+ * Source:  https://github.com/gitakoos/photos-desktop
+ * Website: https://www.photosforproton.eu
+ *
+ * This file is part of Photos for Proton.
+ *
+ * Photos for Proton is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* Photos gallery — 1:1 with the Android app's timeline (dark theme). */
+
+.gallery {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  background: var(--bg0);
+  color: var(--fg-primary);
+}
+
+/* Sidebar layout (opt-in): the gallery lays a navigation widget beside the content
+   column instead of stacking the floating dock beneath it. The content column keeps
+   its own structure, so everything below is shared by both layouts. */
+.gallery.has-sidebar {
+  background: transparent;
+}
+
+/* The row under the strip: the sidebar and the page. Without the sidebar it is no box
+   of its own, so the column below lays out as it always has. */
+.g-frame {
+  display: contents;
+}
+.has-sidebar .g-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+/* ---- The top strip: brand, the one search, upload, settings, window buttons ---- */
+.g-strip {
+  flex: 0 0 auto;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-left: 24px;
+}
+/* The two sides share what is left equally, so the search stays in the middle; the right
+   side never gives up its buttons, the brand gives up its name first. */
+.g-strip-brand {
+  flex: 1 1 0;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 13px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  /* Room for the Christmas logo's overhang inside the clip, the layout unchanged. */
+  padding: 8px 0 8px 2px;
+  margin: -8px 0 -8px -2px;
+}
+.g-strip-logo {
+  --logo: 20px;
+  flex: 0 0 auto;
+  width: var(--logo);
+  height: var(--logo);
+  border-radius: 5px;
+}
+.g-strip-search {
+  flex: 0 1 640px;
+  min-width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 8px 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--strip-field);
+  color: var(--fg-mute);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.g-strip-search {
+  position: relative;
+}
+.g-strip-search .g-strip-pill,
+.g-strip-search .g-strip-pillout {
+  max-width: 40%;
+}
+/* What the typing could become, under the field. */
+.g-strip-suggest {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 900;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
+}
+.g-strip-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.g-strip-option.on {
+  background: var(--line-06);
+}
+.g-strip-optico {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  color: var(--fg-dim);
+}
+.g-strip-optlabel {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-strip-optkind {
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  color: var(--fg-mute);
+}
+.g-strip-search .g-searchfield {
+  min-width: 80px;
+  font-size: 14px;
+}
+/* A pill in the search: a date, a type or a category narrowing the photos. */
+.g-strip-pill,
+.g-strip-pillout {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 9px 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.g-strip-pill:hover {
+  background: var(--accent-wash-strong);
+}
+.g-strip-pill > svg:last-child,
+.g-strip-pillout > svg:last-child {
+  opacity: 0.75;
+}
+/* A pill pops in with the menu's curve when it is made; one taken out folds away (TopStrip). */
+.g-strip-pill {
+  transition: background 0.12s ease;
+  animation: g-pill-in 0.13s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+@keyframes g-pill-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+.g-strip-pillout {
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  cursor: default;
+}
+.g-strip-search > svg {
+  flex: 0 0 auto;
+}
+.g-strip-search:focus-within {
+  border-color: var(--accent);
+  background: var(--bg0);
+}
+.g-strip-end {
+  flex: 1 1 0;
+  min-width: max-content;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.g-strip-upload {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.g-strip-upload:hover {
+  background: var(--accent-wash-strong);
+}
+.g-strip-uplabel {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-strip-upico {
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+.g-strip-upload.busy .g-strip-upico {
+  animation: g-uploadpulse 1.1s ease-in-out infinite;
+}
+.g-strip-upload.spin .g-strip-upico {
+  animation: g-spin 0.9s linear infinite;
+}
+.g-strip-upload.drop {
+  outline: 2px dashed var(--accent);
+  outline-offset: -4px;
+}
+/* An indeterminate sliver along the foot while something moves. */
+.g-strip-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: rgba(var(--accent-rgb), 0.2);
+}
+.g-strip-progress::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  border-radius: 2px;
+  background: var(--accent);
+  animation: g-sb-indeterminate 1.15s ease-in-out infinite;
+}
+.g-strip-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.g-strip-icon:hover {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+/* A narrow window keeps the upload as its arrow alone, unless it is reading out progress. */
+@media (max-width: 1000px) {
+  .g-strip-brand > span {
+    display: none;
+  }
+  .g-strip-upload:not(.busy):not(.drop) .g-strip-uplabel {
+    display: none;
+  }
+  .g-strip-upload:not(.busy):not(.drop) {
+    padding: 0 9px;
+  }
+}
+.g-strip .titlebar-buttons {
+  margin-left: 4px;
+}
+.g-strip .win-btn {
+  height: 48px;
+}
+@keyframes g-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes g-sb-indeterminate {
+  0% {
+    left: -42%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+/* The page inside the frame: a rounded panel, clear of the frame's edges. */
+.has-sidebar .g-main {
+  margin: 0 12px 12px 0;
+  border: 1px solid var(--panel-edge);
+  border-radius: 12px;
+  background: var(--bg0);
+  overflow: hidden;
+}
+
+.g-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  /* The upload screen lays itself over this column. */
+  position: relative;
+  /* What fits is decided by this column's width, not the window's: the sidebar takes
+     its share in that layout, and a size rule written for the window would miss it. */
+  container: main / inline-size;
+}
+
+/* No floating dock to clear in this layout, so the scroll needs far less tail. */
+.has-sidebar .g-scroll {
+  padding-bottom: 40px;
+}
+
+/* ---- Top bar ---- */
+.g-topbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px 14px;
+}
+
+.has-sidebar .g-topbar {
+  padding-top: 22px;
+  padding-bottom: 16px;
+}
+/* The tools line up with the title line, not with the title and the count under it. */
+.has-sidebar .g-topbar:has(> .g-pagehead),
+.has-sidebar .g-selhead:not(.floating):has(> .g-pagehead) {
+  align-items: flex-start;
+}
+.has-sidebar .g-topbar:has(> .g-pagehead) > :not(.g-pagehead, .g-selhead),
+.has-sidebar .g-selhead:not(.floating):has(> .g-pagehead) > :not(.g-pagehead) {
+  margin-top: calc((26px * 1.15 - 36px) / 2);
+}
+
+/* A page's own head in the sidebar layout: a large title, how many under it. */
+.g-pagehead {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.g-pagetitle {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-pagesub {
+  font-size: 13px;
+  color: var(--fg-mute);
+}
+/* The page's toolbar: icon buttons that each drop a menu, as the system Photos app has. */
+.g-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.g-tool {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 36px;
+  padding: 0 7px 0 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg-primary);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.g-tool:hover {
+  background: var(--line-06);
+}
+.g-tool > svg:last-child {
+  color: var(--fg-mute);
+}
+.g-tool.on {
+  color: var(--accent);
+}
+.g-toolbadge {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* A chip for something narrowing the photos, with its way off at its end. */
+.g-chipoff {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.g-chipoff > svg:last-child {
+  opacity: 0.7;
+}
+
+/* ---- What the strip's search found besides photos: albums, in a row ---- */
+.g-sres {
+  padding: 4px 0 6px;
+}
+.g-sres-title {
+  margin: 4px 0 12px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--fg-primary);
+}
+.g-sres-row {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 14px;
+  scrollbar-width: thin;
+}
+.g-sres-album {
+  flex: 0 0 150px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.g-sres-cover {
+  width: 150px;
+  height: 150px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg2);
+}
+.g-sres-cover img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+.g-sres-album:hover .g-sres-cover {
+  filter: brightness(1.1);
+}
+.g-sres-name {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-sres-count {
+  font-size: 12.5px;
+  color: var(--fg-mute);
+}
+
+.g-filterpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 18px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.g-filterpill:hover {
+  filter: brightness(1.08);
+}
+
+/* When any filter is active the pill wears the accent wash, like a selected chip. */
+.g-filterpill.active {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+.g-filtercount {
+  color: var(--fg-dim);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* Count of active filters, an accent badge on the pill. */
+.g-filterbadge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.g-iconbtn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+  color: var(--fg-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.g-spacer {
+  flex: 1;
+}
+
+.g-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+/* ---- Category rail ---- */
+.g-catrail {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 0 20px 10px;
+  scrollbar-width: none;
+}
+
+.g-catrail::-webkit-scrollbar {
+  display: none;
+}
+
+/* View cross-fade: the tab content fades in on a view switch instead of snapping.
+   Opacity only, so the album masthead's sticky positioning is never disturbed. */
+.g-viewfade {
+  animation: g-viewfade 0.16s ease;
+}
+@keyframes g-viewfade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.g-chip {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 12px;
+  /* On a 34px-tall chip the radius is clamped to 17px, so anything at or above that reads
+     as a full pill; 12px is what actually shows as the Android rounded-rectangle here. */
+  border-radius: 12px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+  color: var(--fg-dim);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.g-chip:hover {
+  color: var(--fg-primary);
+}
+
+/* Empty trash: reads as the destructive thing it is, before it is ever clicked. */
+.g-chip.danger {
+  color: var(--error);
+}
+.g-chip.danger:hover {
+  background: var(--status-error);
+  border-color: transparent;
+  color: #fff;
+}
+
+.g-chip.sel {
+  background: var(--accent-wash);
+  border-color: transparent;
+  color: var(--accent);
+}
+
+/* ---- Scroll area + sections ---- */
+.g-scroll {
+  flex: 1;
+  overflow-y: auto;
+  /* The scroll bar's room is kept whether or not it shows, so a filter that leaves a
+     screen's worth of photos or fewer does not widen the grid and step every tile. */
+  scrollbar-gutter: stable;
+  padding: 0 20px 120px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.g-scroll::-webkit-scrollbar {
+  width: 12px;
+}
+
+.g-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.g-scroll::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.g-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+  background-clip: content-box;
+}
+
+.g-monthhdr {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 24px 0 10px;
+}
+
+.g-monthtitle {
+  flex: 1;
+  color: var(--fg-primary);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.g-monthcount {
+  color: var(--fg-mute);
+  font-size: 12.5px;
+}
+
+/* ---- Grid + cells ---- */
+
+/* Browser-native virtualization: skip layout + paint for off-screen month
+ * sections. `contain-intrinsic-size: auto <fallback>` keeps the scrollbar
+ * roughly right and remembers each section's real height once it has rendered,
+ * so a 3k+ item grid does not lay out and paint everything at once. */
+.g-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 600px;
+}
+/* A section the timeline builds only near the screen: drawn in full, so the height it
+   reports is its own and not the placeholder size above. */
+.g-section.live {
+  content-visibility: visible;
+  contain-intrinsic-size: none;
+}
+
+.g-grid {
+  display: grid;
+  gap: 6px;
+}
+
+/* A resize under way: the tiles keep their size while the columns follow the window
+   (see VirtualSections), so between two column counts nothing moves. */
+.vs-held .g-grid {
+  grid-template-columns: repeat(var(--vs-cols), var(--vs-tile)) !important;
+}
+
+.g-cell {
+  position: relative;
+  aspect-ratio: 0.85;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--bg2);
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  transition: transform 0.08s ease;
+}
+
+.g-cell:hover {
+  transform: scale(0.97);
+}
+
+.g-cell img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+.g-cell img[data-ok] {
+  opacity: 1;
+}
+
+.g-cell-ph {
+  width: 100%;
+  height: 100%;
+}
+
+/* Per-cell loading shimmer while a thumbnail decrypts. */
+.g-cell-loading {
+  background-image: linear-gradient(90deg, var(--bg2) 25%, var(--line-06) 37%, var(--bg2) 63%);
+  background-size: 400% 100%;
+  animation: g-cell-shimmer 1.4s ease infinite;
+}
+@keyframes g-cell-shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.g-skel {
+  background: linear-gradient(100deg, var(--skeleton-base) 30%, var(--skeleton-highlight) 50%, var(--skeleton-base) 70%);
+  background-size: 200% 100%;
+  animation: g-shimmer 1.4s linear infinite;
+  border-radius: 4px;
+}
+
+@keyframes g-shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.g-play {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* ---- Tile corner badges ----
+   Ported from the Android grid tile so a photo reads the same on both: an 18px box of
+   black at 55%, a 4px radius, and an 11px mark inside it. Black-and-white on purpose
+   rather than themed — it has to stay legible over any photo, in either theme, which is
+   the same reason the phone draws it this way. The corners are divided the way Android
+   divides them: the pin and the duration bottom-start, the cloud and the type mark
+   bottom-end, the select dot top-start and the play icon in the middle. */
+.g-tilebadge {
+  position: absolute;
+  bottom: 4px;
+  height: 18px;
+  min-width: 18px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* The pin and the duration share this row, so they sit beside each other rather than on
+   top of each other, and it clears the bottom-end corner. */
+.g-badgerow {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  pointer-events: none;
+}
+.g-badgerow .g-tilebadge {
+  position: static;
+  bottom: auto;
+}
+
+/* A video's length. `line-height: 1` is what centres the number in the pill — the
+   phone drops the font's own extra padding for the same reason. */
+.g-duration {
+  padding: 0 5px;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Green cloud: this photo is in the Proton Photos folder on this PC as well as in
+   Drive. The same green the phone marks a synced photo with. */
+.g-cloud {
+  right: 4px;
+  color: var(--status-synced);
+}
+
+/* The type mark, and the heart in front of it. It moves in beside the cloud when there
+   is one to clear (18px box + 4px inset + a 3px gap) and takes the corner when there
+   is not, exactly as the phone places it. */
+.g-typepill {
+  right: 4px;
+  gap: 3px;
+  padding: 0 3.5px;
+}
+.g-typepill.beside-cloud {
+  right: 25px;
+}
+.g-typepill span {
+  display: flex;
+  align-items: center;
+}
+
+/* ---- Bottom dock ---- */
+.g-dock {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--pill-bg-opaque);
+  border: 0.5px solid var(--border);
+  border-radius: 999px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
+}
+
+.g-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: none;
+  background: none;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.g-tab.sel {
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+
+.g-tab:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---- Empty / error / loading ---- */
+.g-empty {
+  text-align: center;
+  padding: 90px 20px;
+}
+
+.g-empty-title {
+  color: var(--fg-primary);
+  font-size: 17px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.g-empty-sub {
+  color: var(--fg-dim);
+  font-size: 14px;
+  margin: 8px 0 0;
+}
+
+.g-empty-btn {
+  height: 34px;
+  margin: 18px 0 0;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 0;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--on-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.g-empty-btn:hover {
+  filter: brightness(1.08);
+}
+
+.g-error {
+  margin: 16px 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(var(--error-rgb), 0.12);
+  border: 1px solid rgba(var(--error-rgb), 0.3);
+  color: var(--error);
+  font-size: 13px;
+  word-break: break-word;
+}
+
+.g-loadhint {
+  position: absolute;
+  bottom: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.66);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12.5px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+/* ---- Lightbox / image viewer ---- */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.93);
+  display: grid;
+  place-items: center;
+  padding: 48px;
+}
+
+.lb-img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 20px 80px rgba(0, 0, 0, 0.6);
+}
+
+.lb-close {
+  position: absolute;
+  top: 16px;
+  right: 20px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: none;
+  background: var(--pill-bg-strong);
+  color: var(--fg-primary);
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.lb-close:hover {
+  background: var(--surface-2);
+}
+
+.lb-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: none;
+  background: var(--pill-bg-strong);
+  color: var(--fg-primary);
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.lb-nav:hover {
+  background: var(--surface-2);
+}
+
+.lb-prev {
+  left: 20px;
+}
+
+.lb-next {
+  right: 20px;
+}
+
+.lb-loading {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--fg-dim);
+  font-size: 13px;
+}
+
+/* ---- Search: always on the bar, an input the user can click straight into ---- */
+.g-search {
+  flex: 0 1 340px;
+  min-width: 120px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 8px 0 13px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+  color: var(--fg-mute);
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+.g-search:focus-within {
+  border-color: var(--accent);
+  color: var(--fg-dim);
+}
+.g-searchfield {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--fg-primary);
+  font-size: 13px;
+  outline: none;
+}
+.g-searchfield::placeholder {
+  color: var(--fg-mute);
+}
+.g-searchx {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-mute);
+  cursor: pointer;
+}
+.g-searchx:hover {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+/* The type filters and the index progress, shown only while the search is engaged. */
+.g-searchextra {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px 10px;
+}
+.g-indexing {
+  font-size: 12px;
+  color: var(--fg-mute);
+  white-space: nowrap;
+}
+
+/* ---- Breadcrumbs: album detail header, shared tabs ---- */
+.g-crumbs {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+/* ---- Albums ---- */
+/* The top inset clears a hovered card in the first row: it lifts 2px and draws its
+   outline 4px out, which a smaller inset let the scroll area cut off. */
+.g-albums {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 18px;
+  padding-top: 8px;
+}
+/* Shared is the one screen that holds albums and loose photos at once, and the
+   tiles need air under the cards or the two runs read as one. */
+.g-albums + .g-grid,
+.g-albums + .g-grid-after-albums {
+  margin-top: 22px;
+}
+.g-album {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+}
+.g-album-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg2);
+  transition: transform 0.16s ease;
+}
+
+/* Per-album download toggle, top-right of the cover. Shown on hover, and stays lit
+   (green) while the album keeps itself downloaded. */
+.g-album-sync {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, color 0.12s ease;
+}
+.g-album:hover .g-album-sync {
+  opacity: 1;
+}
+.g-album-sync:hover {
+  background: rgba(0, 0, 0, 0.6);
+}
+.g-album-sync.on {
+  opacity: 1;
+  color: var(--status-synced);
+  background: rgba(0, 0, 0, 0.55);
+}
+.g-album-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+.g-album:hover .g-album-cover {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  transform: translateY(-2px);
+}
+/* A slow, slight push-in on the cover art, so an album card feels alive under the pointer. */
+.g-album:hover .g-album-cover img {
+  transform: scale(1.04);
+}
+/* Two lines with an ellipsis, and always two lines tall, so the counts of a row line up. */
+.g-album-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  min-height: 2.6em;
+  color: var(--fg-primary);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* The inline name editor for a freshly created album: sits where the name label does, in
+   the same type, with an accent frame so it reads as editable. */
+.g-album-nameedit {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: var(--bg2);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+.g-album-count {
+  font-size: 12px;
+  color: var(--fg-mute);
+}
+.g-album.g-skel {
+  aspect-ratio: 1 / 1.3;
+  border-radius: 12px;
+}
+/* A picked album: the tick shows, and a ring sits inside the cover or the row's thumbnail. */
+.g-album:hover .g-seldot,
+.g-album.sel .g-seldot,
+.al-row:hover .g-seldot,
+.al-row.sel .g-seldot {
+  opacity: 1;
+}
+.al-row .th .g-seldot {
+  top: 4px;
+  left: 4px;
+}
+.g-album.sel .g-album-cover::after,
+.al-row.sel .th::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2.5px var(--accent);
+}
+.al-row.sel {
+  background: rgba(var(--accent-rgb), 0.12);
+}
+
+/* The album list as rows: cover, name, size, last change, and the grip first while arranging. */
+.al-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 6px;
+}
+.al-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 120px 110px;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.al-row:hover,
+.al-row:focus-visible {
+  background: var(--line-06);
+  outline: none;
+}
+.al-row .th {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--bg2);
+}
+.al-row .th img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.al-row .nm {
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.al-row .ct,
+.al-row .la {
+  color: var(--fg-mute);
+  font-size: 12.5px;
+}
+.al-list.arranging .al-row {
+  grid-template-columns: 28px 56px minmax(0, 1fr) 120px 110px;
+}
+.al-row .handle {
+  display: none;
+  place-items: center;
+  color: var(--fg-mute);
+}
+.al-list.arranging .handle {
+  display: grid;
+}
+@media (max-width: 720px) {
+  .al-row {
+    grid-template-columns: 56px minmax(0, 1fr) 90px;
+  }
+  .al-list.arranging .al-row {
+    grid-template-columns: 28px 56px minmax(0, 1fr) 90px;
+  }
+  .al-row .la {
+    display: none;
+  }
+}
+
+/* Rearranging: every card takes hold of the pointer, the one held dims, the one it would
+   land on is framed. */
+.arranging .g-album,
+.arranging .al-row {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.arranging .g-album-cover {
+  animation: g-album-wiggle 0.35s ease-in-out infinite alternate;
+}
+.g-album.over .g-album-cover,
+.al-row.over {
+  outline: 2px dashed var(--accent);
+  outline-offset: 2px;
+}
+.g-album.drag,
+.al-row.drag {
+  opacity: 0.4;
+}
+@keyframes g-album-wiggle {
+  from {
+    transform: rotate(-0.6deg);
+  }
+  to {
+    transform: rotate(0.6deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .arranging .g-album-cover {
+    animation: none;
+  }
+}
+
+/* Arranging an album's photos: the same hold, dim and frame as the album cards. The frame is
+   drawn inside the tile, so the scroller's edge never cuts it. */
+.g-arranging .g-cell {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.g-arranging .g-cell {
+  animation: g-album-wiggle 0.35s ease-in-out infinite alternate;
+}
+.g-cell.arr-drag {
+  opacity: 0.4;
+}
+.g-cell.arr-over::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px dashed var(--accent);
+  border-radius: inherit;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-arranging .g-cell {
+    animation: none;
+  }
+}
+
+/* ---- Shared ---- */
+
+/* The by-me / with-me pill, mirroring Android's: the same 38px accent-washed
+   pill, the direction arrow in the accent, and the swap mark dim behind the
+   label. `--surface-2` is the exact colour Android fills it with. */
+.g-sharedpill {
+  gap: 6px;
+}
+.g-shareway {
+  display: inline-flex;
+  color: var(--accent);
+}
+.g-shareswap {
+  display: inline-flex;
+  color: var(--fg-dim);
+}
+
+/* Trash's header: the name and the count, drawn with the chips' own pill
+   vocabulary but standing for a fact rather than a control, so neither invites a
+   click the way the chip beside them does. */
+.g-headpill {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.g-headpill.count {
+  color: var(--fg-dim);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.g-shared-badges {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 4px;
+}
+.g-badge {
+  font-size: 12px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+/* Managing a share is the only reason to click a tile that is not a photo, so it
+   sits opposite the badges and stays out of the way of opening one. */
+.g-shared-manage {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  cursor: pointer;
+}
+.g-shared-manage:hover {
+  background: var(--accent);
+}
+.g-cell-name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 14px 8px 6px;
+  font-size: 12px;
+  color: #fff;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.75));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-cell:hover .g-cell-name {
+  opacity: 1;
+}
+
+/* A file with no picture of its own: its type's icon, and its name always shown. */
+.g-fileface {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px;
+  background: var(--surface);
+  pointer-events: none;
+}
+.g-fileface-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.g-fileface ~ .g-cell-name {
+  display: none;
+}
+
+/* ---- Upload button in the top bar ---- */
+.g-uploadbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: none;
+  background: var(--accent-wash);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.g-uploadbtn:hover {
+  background: var(--accent-wash-strong);
+}
+.g-uploadbtn .g-uparrow {
+  color: var(--accent);
+}
+
+/* ---- Upload button: reacts to the queue ---- */
+.g-uparrow {
+  display: inline-block;
+  margin-right: 6px;
+  font-weight: 700;
+}
+.g-uploadbtn.busy .g-uparrow {
+  animation: g-uploadpulse 1.1s ease-in-out infinite;
+}
+@keyframes g-uploadpulse {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-3px); opacity: 0.55; }
+}
+
+/* ---- Window-wide drop target ---- */
+.g-dropveil {
+  position: fixed;
+  inset: 0;
+  z-index: 940;
+  display: grid;
+  place-items: center;
+  background: rgba(9, 9, 9, 0.82);
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+.g-dropveil-inner {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  padding: 44px 66px;
+  border-radius: 18px;
+  border: 2px dashed var(--accent);
+  background: rgba(var(--accent-rgb), 0.07);
+}
+.g-dropveil-icon {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--accent-wash-strong);
+  color: var(--accent);
+  font-size: 26px;
+  font-weight: 700;
+}
+.g-dropveil-title {
+  margin: 6px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  /* The veil is always dark, so its text is fixed light rather than a theme token
+     that would flip to near-black (and vanish) in the light theme. */
+  color: #fff;
+}
+.g-dropveil-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* ---- Selection: hover dot, marquee, action bar ---- */
+/* One look for every selectable tile, card and row: the vector tick of `SelectDot`, a ring inside
+   the tile drawn above the picture, and the picture left as it is. */
+.g-seldot {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.1s ease;
+}
+.g-seldot svg {
+  display: block;
+}
+.g-seldot circle {
+  fill: rgba(0, 0, 0, 0.32);
+  stroke: rgba(255, 255, 255, 0.85);
+  stroke-width: 1.5;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+.g-seldot.on circle,
+.sel .g-seldot circle {
+  fill: var(--accent);
+  stroke: var(--accent);
+}
+.g-seldot path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.g-cell:hover .g-seldot,
+.lib-card:hover .g-seldot,
+.lib-findcell:hover .g-seldot,
+.g-seldot.on,
+.g-cell.sel .g-seldot {
+  opacity: 1;
+}
+/* A pseudo-element rather than an outline, which the picture's own layer can paint over. */
+.g-cell.sel:not(.arr-over)::after,
+.g-cell.ctx:not(.sel)::after,
+.g-cell.hl:not(.sel)::after,
+.lib-card.selected::before,
+.lib-findcell.selected::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2.5px var(--accent);
+}
+/* A menu open on an item outside the selection, and the item a search led to: a lighter ring. */
+.g-cell.ctx:not(.sel)::after {
+  box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.55);
+}
+.g-cell.hl:not(.sel)::after {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.g-marquee {
+  position: fixed;
+  z-index: 800;
+  pointer-events: none;
+  border: 1px solid var(--accent);
+  background: rgba(var(--accent-rgb), 0.16);
+  border-radius: 2px;
+}
+
+.g-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 10px 18px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+  border-radius: 12px;
+  color: var(--fg-primary);
+  font-size: 13px;
+  white-space: pre-line;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.45);
+}
+/* The save-to-folder toast grows from the plain pill into a short column: the count
+   over the determinate bar, wide enough to read the progress at a glance. */
+.g-toast-save {
+  min-width: 208px;
+}
+/* Centred across the whole window, not from its middle outwards: with `left: 50%`
+   the row could only ever grow into the half to its right, so it ran out of room at
+   twice the width it should have. `overflow: hidden` is what the fitting measures
+   against, and it is why an overspilling row is never seen mid-adjustment. */
+/* A selection over the page's head: "Selected" and the count where the title was, the
+   actions where the sort and filter stood, the cancel cross last. It covers the head
+   exactly (same padding), so nothing below it moves when a selection starts or ends. */
+.g-selhead {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: inherit;
+  background: var(--bg0);
+  animation: g-selhead-in 0.16s ease-out both;
+}
+@keyframes g-selhead-in {
+  from {
+    opacity: 0;
+  }
+}
+/* No page head to sit in: a strip at the bottom instead. */
+.g-selhead.floating {
+  position: fixed;
+  inset: auto 16px 16px;
+  padding: 8px 12px;
+  border: 0.5px solid var(--border);
+  border-radius: 18px;
+  background: rgba(var(--surface-rgb), 0.96);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  z-index: 820;
+}
+.g-selhead .g-pagetitle {
+  color: var(--accent);
+}
+/* The actions give way first: labels, then whole buttons into More, never the title. */
+.g-selhead .g-pagehead {
+  flex-shrink: 0;
+}
+.g-selbar {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The divider travels with the action it sets apart, so it can go into the
+   overflow menu with it instead of being left behind on the row. */
+.g-selslot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.g-selsep {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+/* The head's own buttons: the mark and the word side by side, in the page's pills.
+   Nothing shrinks; a word that does not fit goes, and then a whole button, into More. */
+.g-selbtn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 13px 0 11px;
+  border-radius: 10px;
+  border: 0.5px solid var(--border);
+  background: var(--pill-bg);
+  color: var(--fg-primary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.g-selicon {
+  display: grid;
+  place-items: center;
+  color: var(--fg-dim);
+}
+.g-sellabel {
+  line-height: 1;
+}
+/* Too narrow for words: the glyphs carry the row on their own, and the name each
+   one lost is still on the button for the pointer and the screen reader. */
+.g-selbar[data-tier="icons"] .g-sellabel {
+  display: none;
+}
+.g-selbar[data-tier="icons"] .g-selbtn {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+.g-selbtn:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.g-selbtn:hover:not(:disabled) .g-selicon {
+  color: var(--accent);
+}
+.g-selbtn.danger:hover:not(:disabled) {
+  background: var(--status-error);
+  color: #fff;
+  border-color: transparent;
+}
+.g-selbtn.danger:hover:not(:disabled) .g-selicon {
+  color: #fff;
+}
+
+/* Restore leads in the trash, so it is the one filled button in the bar. */
+.g-selbtn.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.g-selbtn.primary .g-selicon {
+  color: inherit;
+}
+.g-selbtn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+/* An action already running: the rest of the bar stands down with it. */
+.g-selbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+
+/* Cancel-selection button: the cross that ends the head's selection mode. */
+.g-selx {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  margin-left: 2px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 13px;
+  cursor: pointer;
+}
+.g-selx:hover {
+  background: var(--line);
+  color: var(--fg-primary);
+}
+
+/* ---- Chrome refinements ---- */
+
+/* A slightly larger bottom dock. */
+.g-dock {
+  gap: 3px;
+  padding: 5px;
+}
+.g-tab {
+  padding: 10px 22px;
+  font-size: 13.5px;
+}
+
+/* The upload arrow is an icon now, not a glyph. */
+.g-uparrow {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-weight: 400;
+}
+
+/* The way back from any page under a tab: a round button as tall and as filled as the
+   top bar's pills, an arrow and no words (its tooltip names where it leads). The page's
+   title sits beside it. */
+.g-back {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+.g-back:hover {
+  filter: brightness(1.15);
+}
+.g-back svg {
+  width: 18px;
+  height: 18px;
+}
+.g-back + .g-crumbtitle {
+  margin-left: 4px;
+}
+/* Trimmed to the capitals, so the words sit on the button's middle rather than above the
+   room a line keeps for descenders; the count shares the title's baseline. */
+.g-crumbtitle,
+.g-crumbcount {
+  text-box: trim-both cap alphabetic;
+}
+.g-crumbcount {
+  align-self: center;
+  font-size: 13px;
+  color: var(--fg-mute);
+  white-space: nowrap;
+}
+
+/* When an album is open its header lives in the top bar, on one row. */
+.g-crumbtitle {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  /* Cut short sideways only: the trimmed box is the capitals' height, and a g or a p
+     reaches below it. */
+  overflow: clip visible;
+  text-overflow: ellipsis;
+  max-width: 34ch;
+}
+
+/* A title that is only a title: same place on the row as the renameable one,
+   without the padding that makes that one look pressable. */
+.g-crumbplain {
+  padding: 3px 8px;
+}
+
+/* Renaming is the album's own name, so it reads as the title until it is
+   pointed at. The pencil is the only standing hint, and it keeps the dim
+   weight of the controls either side of it. */
+.g-albumname {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.g-albumname:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--fg-primary);
+}
+.g-albumname:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* Deleting the album is an icon on the same row, sized to the back pill. It
+   earns the destructive colour on the way to being clicked, not before. */
+.g-albumdel {
+  width: 34px;
+  height: 34px;
+}
+.g-albumdel:hover:not(:disabled) {
+  background: var(--status-error);
+  border-color: transparent;
+  color: #fff;
+}
+.g-albumdel:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* ---- Album masthead ----
+   A large scrolling header at the top of an open album, like the web client: a big
+   cover on the left, the title and "date . N items" at the top of the column beside it,
+   and the album's actions at that column's bottom-right. Its left edge lines up with
+   the grid below (both sit inside the scroll's 20px inset).
+
+   It is sticky: it pins to the top of the scroll so the cover, title and actions stay in
+   view while the photos scroll under it. The grid follows it in flow, so the masthead
+   paints a solid ground and lifts on its own layer to pass cleanly over the grid. */
+/* The masthead is ordinary flow: it scrolls away with the grid, which is perfectly
+   smooth. Its summary reappears in the fixed top bar once it is gone (see g-topalbum),
+   so nothing here resizes on scroll and there is no sticky-resize judder. */
+/* A sticky masthead that compresses as the grid scrolls: `--c` (0 at the top, 1 fully
+   collapsed) is driven from the scroll position in Photos.tsx, and every size below
+   interpolates on it, so it thins to a slim bar instead of vanishing, with no threshold
+   to flicker at. */
+.g-albumhero {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: calc(28px - var(--c, 0) * 14px);
+  padding: calc(12px - var(--c, 0) * 6px) 0 calc(24px - var(--c, 0) * 16px);
+  background: var(--bg0);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  overflow: hidden;
+}
+/* Gives back the height the masthead loses while it compresses, so the grid stays put. */
+.g-albumhero-spacer {
+  height: 0;
+}
+.g-albumhero-cover {
+  flex: 0 0 auto;
+  width: calc(480px - var(--c, 0) * 400px);
+  height: calc(272px - var(--c, 0) * 200px);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--bg2);
+}
+.g-albumhero-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.g-albumhero-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: calc(10px - var(--c, 0) * 10px);
+  padding: calc(6px - var(--c, 0) * 6px) 0;
+}
+/* The title shrinks by scale rather than by font size: a font size that changes every
+   frame re-lays and re-draws the text each time, which is what made it shimmer. The
+   width grows as the scale falls, so the scaled title still uses the whole column. */
+.g-albumhero-title {
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  width: calc(100% / (1 - var(--c, 0) * 0.40625));
+  transform: scale(calc(1 - var(--c, 0) * 0.40625));
+  transform-origin: left top;
+  will-change: transform;
+  flex: 0 0 auto;
+  margin-bottom: calc(var(--c, 0) * -16px);
+}
+.g-albumhero-sub {
+  font-size: 14px;
+  color: var(--fg-mute);
+  opacity: calc(1 - var(--c, 0) * 1.8);
+  max-height: calc(20px - var(--c, 0) * 20px);
+  overflow: hidden;
+}
+/* Pushed to the bottom of the column and aligned right, so the actions sit at the
+   masthead's bottom-right corner beside the cover. */
+.g-albumhero-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+/* A narrow content column: a smaller cover, and the actions down to their icons (each
+   keeps its name as a tooltip) so they never run over the cover. */
+@container main (max-width: 980px) {
+  .g-albumhero-cover {
+    width: calc(300px - var(--c, 0) * 220px);
+    height: calc(170px - var(--c, 0) * 98px);
+  }
+}
+@container main (max-width: 820px) {
+  .g-albumhero-actions .g-heroact span {
+    display: none;
+  }
+  .g-albumhero-actions .g-heroact {
+    padding: 0 9px;
+  }
+}
+
+/* Flat text + icon actions, no pill: a plain toolbar button that only shows a soft
+   ground on hover, so the masthead reads as a header rather than a row of chips. */
+.g-heroact {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.08s ease;
+}
+.g-heroact:hover:not(:disabled) {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+.g-heroact:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.g-heroact:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+/* A press-down beat shared by the app's pill and dock buttons, so a click has a little
+   weight to it. Kept off disabled controls, which should not answer a press. */
+.g-filterpill:active,
+.g-chip:active,
+.g-tab:active,
+.g-uploadbtn:active:not(:disabled),
+.g-back:active {
+  transform: scale(0.95);
+}
+
+/* Once the masthead has scrolled away, its summary rides in the fixed top bar: a small
+   cover and the title on the left, the same actions on the right. The top bar does not
+   scroll, so showing and hiding this never nudges the grid, which is what keeps the
+   collapse smooth instead of juddering. */
+.g-topalbum-cover {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg2);
+}
+.g-topalbum-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.g-topalbum-title {
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 40ch;
+}
+.g-topalbum-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+
+/* The dock layout's search: the same field as the strip's, at the top bar's width. */
+.g-topbar .g-docksearch {
+  flex: 0 1 460px;
+}
+
+/* A person's name being typed, in the top bar where the name buttons were. */
+.g-personname {
+  flex: 0 1 360px;
+}
+.g-tool.g-tooltext {
+  gap: 6px;
+  padding: 0 12px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Compress on Drive: the run's count and saving over its bar, with Stop under them. */
+.cc-toast {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 260px;
+}
+.cc-stop {
+  align-self: flex-end;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.cc-stop:hover {
+  border-color: var(--fg-mute);
+}
+
+/* A label as a chip, in the filter and under the search: its tag, its name and its count. */
+.g-labelchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+.g-labelchip > svg {
+  flex: none;
+}
+.g-labelchip-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.g-labelchip-count {
+  flex: none;
+  font-size: 12px;
+  color: var(--fg-mute);
+  font-variant-numeric: tabular-nums;
+}
+.g-labelchip.sel .g-labelchip-count {
+  color: inherit;
+  opacity: 0.75;
+}
+/* The labels the typed keyword offers, in the search's dropdown. */
+.g-strip-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  animation: g-labels-in 0.18s ease backwards;
+}
+/* They open downward as they fade in, and fade back up as they go, taking no clicks. */
+@keyframes g-labels-in {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(-30px -30px -30px -30px);
+  }
+}
+.g-strip-labels.leaving {
+  pointer-events: none;
+  animation: g-labels-out 0.14s ease-in both;
+}
+@keyframes g-labels-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.g-strip-labels .g-chip {
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+.g-strip-labels .g-labelchip {
+  max-width: 220px;
+}
+.g-strip-labels .g-chip.on {
+  color: var(--fg-primary);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .g-strip-pill,
+  .g-strip-labels,
+  .g-strip-labels.leaving {
+    animation: none;
+  }
+}
+
+/* Emptying the trash: what is going on while Proton deletes. */
+.g-emptying {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+}

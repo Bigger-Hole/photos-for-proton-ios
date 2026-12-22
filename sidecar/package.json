@@ -1,0 +1,36 @@
+{
+  "name": "proton-photos-desktop-sidecar",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "description": "Node sidecar that hosts the official Proton Drive TypeScript SDK",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@protontech/crypto": "^2.2.0",
+    "@protontech/drive-sdk": "0.23.0",
+    "@protontech/global-types": "^1.1.0",
+    "exifr": "^7.1.3",
+    "ignore": "7.0.16",
+    "onnxruntime-node": "1.30.0",
+    "sharp": "0.35.5",
+    "undici": "7.30.1",
+    "yauzl": "3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "@types/yauzl": "3.4.0",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "vite": "8.3.8",
+    "postcss": "8.5.33",
+    "@types/estree": "1.0.10",
+    "exifreader": "4.54.0"
+  }
+}

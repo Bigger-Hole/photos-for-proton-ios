@@ -1,0 +1,534 @@
+/*
+ * Photos for Proton
+ * Copyright (C) 2026 Akoos <https://akoos.eu>
+ *
+ * Source:  https://github.com/gitakoos/photos-desktop
+ * Website: https://www.photosforproton.eu
+ *
+ * This file is part of Photos for Proton.
+ *
+ * Photos for Proton is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+:root {
+  color-scheme: dark;
+  font-family: Inter, system-ui, "Segoe UI", Avenir, Helvetica, Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  /* Every scrolling box wears the app's own thin scrollbar unless it sets another, so
+     no panel falls back to the system's arrowed one. */
+  scrollbar-width: thin;
+}
+
+:root {
+  scrollbar-color: var(--border) transparent;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+}
+
+/* Transparent so the rounded window corners show through (frameless window). */
+html,
+body {
+  background: transparent;
+}
+
+/* The app draws its own window: rounded, dark, custom title bar (Android palette). */
+.app-shell {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg0);
+  color: var(--fg-primary);
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--surface);
+}
+
+/* Custom title bar. */
+.titlebar {
+  height: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 16px;
+  user-select: none;
+}
+
+.titlebar-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--fg-soft);
+}
+
+.titlebar-buttons {
+  display: flex;
+  height: 100%;
+}
+
+.win-btn {
+  width: 44px;
+  height: 40px;
+  border: none;
+  background: transparent;
+  color: var(--fg-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.win-btn:hover {
+  background: var(--line);
+  color: var(--fg-primary);
+}
+
+.win-btn.close:hover {
+  background: var(--status-error);
+  color: #fff;
+}
+
+.app-content {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  overflow: auto;
+}
+
+/* ---- Login card ---- */
+.login-card {
+  position: relative;
+  width: 100%;
+  max-width: 360px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 2rem 1.75rem;
+  box-shadow: var(--dialog-shadow);
+}
+
+.login-title {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  text-align: center;
+  color: var(--fg-primary);
+}
+
+.login-sub {
+  margin: 0.35rem 0 1.5rem;
+  text-align: center;
+  color: var(--fg-dim);
+  font-size: 0.9rem;
+}
+
+/* The account email shown read-only on the lock screen. */
+.lock-email {
+  margin: -0.75rem 0 1.25rem;
+  text-align: center;
+  color: var(--fg-primary);
+  font-size: 0.92rem;
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.login-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  color: var(--fg-dim);
+}
+
+.login-form input {
+  width: 100%;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg0);
+  color: var(--fg-primary);
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.login-form input:focus {
+  border-color: var(--accent);
+}
+
+/* The tonal fill of the app's own Upload button: no gradient, glow or lift. */
+.login-form button[type="submit"] {
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  padding: 0.72rem 1rem;
+  border: none;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  color: var(--fg-primary);
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.login-form button[type="submit"]:hover:not(:disabled) {
+  background: var(--accent-wash-strong);
+}
+
+.login-form button[type="submit"]:active:not(:disabled) {
+  background: var(--accent-wash);
+}
+
+.login-form button[type="submit"] .login-spin {
+  color: var(--accent);
+}
+
+/* Busy (the browser is being opened): it keeps its colour and shows the spinner instead. */
+.login-form button[type="submit"]:disabled {
+  cursor: default;
+}
+
+.login-spin {
+  display: inline-flex;
+  animation: login-spin 0.9s linear infinite;
+}
+@keyframes login-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+.login-form button.link {
+  font-family: inherit;
+  align-self: center;
+  background: none;
+  border: none;
+  color: var(--fg-dim);
+  font-size: 0.85rem;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+  border-radius: 6px;
+  transition: color 0.15s ease;
+}
+
+.login-form button.link:hover {
+  color: var(--fg-primary);
+}
+
+.login-status {
+  margin: 1.1rem 0 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.28);
+  color: var(--accent-soft);
+  font-size: 0.82rem;
+  line-height: 1.35;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* The way back from the email and password form to the choice of how to sign in. */
+.login-back {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  cursor: pointer;
+  transition:
+    filter 0.15s ease,
+    transform 0.15s ease;
+}
+.login-back:hover {
+  filter: brightness(1.12);
+  transform: translateX(-2px);
+}
+.login-back:active {
+  transform: translateX(-2px) scale(0.92);
+}
+
+/* This is an app, not a web page: no text selection, no image dragging. */
+/* Back from the tray with a lock that may be due: nothing shows until it is known. */
+.pfp-veil .app-shell {
+  visibility: hidden;
+}
+/* A dialog drawn at the page's top level (Confirm) is hidden with the rest: its text can name
+   a person or an album. */
+.pfp-veil .cf-backdrop {
+  visibility: hidden;
+}
+
+.app-shell {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-shell input,
+.app-shell textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+.app-shell img {
+  -webkit-user-drag: none;
+}
+
+/* ---- App logo in the title bar ---- */
+.titlebar-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.titlebar-logo {
+  --logo: 17px;
+  width: var(--logo);
+  height: var(--logo);
+  border-radius: 5px;
+  flex: 0 0 auto;
+}
+/* The Christmas logo overhangs the logo's box up and left, its square where the normal one's is. */
+img.app-logo-christmas {
+  width: calc(var(--logo) * 1.0337);
+  height: calc(var(--logo) * 1.2532);
+  margin: calc(var(--logo) * -0.2859) calc(var(--logo) * 0.0327) calc(var(--logo) * 0.0327) calc(var(--logo) * -0.0664);
+  border-radius: 0;
+}
+
+/* The system draws the window's corners and edge on Windows. */
+:root[data-native-frame] .app-shell {
+  border-radius: 0;
+  border: none;
+}
+
+/* A Mac's traffic lights sit at the top left of the main window, centred 24 points down:
+   every bar that reaches that corner starts after them, and the window buttons are gone
+   from the right. */
+:root[data-mac-chrome] .titlebar {
+  height: 48px;
+  flex-basis: 48px;
+  padding-left: 88px;
+}
+:root[data-mac-chrome] .g-strip {
+  padding-left: 88px;
+  padding-right: 12px;
+}
+:root[data-mac-chrome] .lbx:not(.fullscreen) .lbx-bar,
+:root[data-mac-chrome] .lbx:not(.fullscreen) .ss-top,
+:root[data-mac-chrome] .ed-topbar {
+  padding-left: 88px;
+}
+
+/* ---- Sidebar layout ----
+   One frame around the content: the title strip and the sidebar share the frame colour
+   with no line between them, and the page sits inside as a rounded panel. The brand's
+   logo lines up with the sidebar's icons below it. */
+:root[data-layout="sidebar"] .app-shell {
+  background: var(--frame-bg);
+}
+
+:root[data-layout="sidebar"] .titlebar {
+  display: none;
+}
+
+/* ---- Sign-in through the browser ---- */
+.login-hint {
+  margin: 0;
+  text-align: center;
+  color: var(--fg-dim);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.login-or {
+  margin: 1.1rem 0;
+  text-align: center;
+  color: var(--fg-dim);
+  font-size: 0.8rem;
+}
+
+.login-form button.login-secondary {
+  font-family: inherit;
+  padding: 0.65rem 1rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--line-soft);
+  color: var(--fg-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.login-form button.login-secondary:hover {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  background: rgba(var(--accent-rgb), 0.07);
+}
+
+.login-form button.login-secondary:active {
+  transform: scale(0.98);
+  transition-duration: 0.06s;
+}
+
+/* The one line on why the browser way is the safe one, kept quiet under its button. */
+.login-hint.login-safe {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: -0.35rem;
+  font-size: 0.78rem;
+}
+
+/* The card rises in, and each way of signing in fades in as it takes the other's place. */
+.login-card {
+  animation: login-rise 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.login-form,
+.login-back {
+  animation: login-fade 0.22s ease;
+}
+@keyframes login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+}
+@keyframes login-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card,
+  .login-form,
+  .login-back {
+    animation: none;
+  }
+}
+
+.login-form label.login-choice {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.65rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.login-form label.login-choice input {
+  width: auto;
+  margin: 0.15rem 0 0;
+  accent-color: var(--accent);
+}
+
+.login-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.login-choice strong {
+  color: var(--fg-primary);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.login-choice small {
+  color: var(--fg-dim);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.login-note {
+  margin: 1.1rem 0 0;
+  text-align: center;
+  color: var(--fg-dim);
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+/* The card follows what it holds smoothly (see LoginCard), so no step makes it jump. */
+.login-card-fit {
+  overflow: hidden;
+  transition: height 0.22s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-card-fit {
+    transition: none;
+  }
+}
+
+/* The start's line and the wait's line in one cell: the taller sets the height of both. */
+.login-stack {
+  display: grid;
+  margin-top: -0.35rem;
+}
+.login-pane {
+  grid-area: 1 / 1;
+  visibility: hidden;
+}
+.login-pane.on {
+  visibility: visible;
+  animation: login-fade 0.22s ease;
+}
+.login-stack .login-hint.login-safe {
+  margin-top: 0;
+  align-self: start;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-pane.on {
+    animation: none;
+  }
+}
+
+/* "Cancel" inside the waiting line, read as part of the sentence. */
+.login-form .login-hint button.link.login-inline {
+  display: inline;
+  padding: 0;
+  font-size: inherit;
+  color: var(--accent);
+}
+.login-form .login-hint button.link.login-inline:hover {
+  text-decoration: underline;
+}

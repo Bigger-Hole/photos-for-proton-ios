@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "identifier": "eu.akoos.photos.ios",
+  "version": "1.0.0",
+  "build": { "beforeBuildCommand": "npm run build" },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [{ "label": "main", "title": "Photos for Proton" }],
+    "security": {
+      "capabilities": ["ios"],
+      "csp": "default-src 'self'; img-src 'self' data: blob: http://127.0.0.1:* https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "devCsp": "default-src 'self'; img-src 'self' data: blob: http://127.0.0.1:* https://tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://localhost:1420 http://localhost:1420; media-src 'self' blob: http://127.0.0.1:*; font-src 'self'; object-src 'none'",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": { "targets": "all", "externalBin": [], "iOS": { "minimumSystemVersion": "16.0" } }
+}

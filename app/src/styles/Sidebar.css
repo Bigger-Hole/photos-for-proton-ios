@@ -1,0 +1,395 @@
+/*
+ * Photos for Proton
+ * Copyright (C) 2026 Akoos <https://akoos.eu>
+ *
+ * Source:  https://github.com/gitakoos/photos-desktop
+ * Website: https://www.photosforproton.eu
+ *
+ * This file is part of Photos for Proton.
+ *
+ * Photos for Proton is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* The left navigation: part of the window's frame, the same colour as the title strip
+   above it, with the page's panel beside it. It collapses to an icon-only strip. */
+.g-sidebar {
+  flex: 0 0 auto;
+  width: 232px;
+  display: flex;
+  flex-direction: column;
+  padding: 2px 12px 12px;
+  background: transparent;
+  transition: width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  overflow: hidden;
+}
+
+.g-sidebar.collapsed {
+  width: 68px;
+}
+
+/* ---- The menu button that folds the rail, then the destinations ---- */
+.g-sb-menu {
+  margin-bottom: 6px;
+  color: var(--fg-dim);
+}
+
+.g-sb-split {
+  height: 1px;
+  margin: 6px 10px;
+  background: var(--line);
+}
+
+/* ---- Navigation ---- */
+.g-sb-nav {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+
+/* A titled group; its rows sit 2px apart like the rest of the rail. */
+.g-sb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+/* Collections and Utilities sit under Photos; the folded rail keeps every icon in one column. */
+.g-sb-section.nested {
+  padding-left: 12px;
+  transition: padding-left 0.18s ease;
+}
+.g-sidebar.collapsed .g-sb-section.nested {
+  padding-left: 0;
+}
+
+.g-sb-nav .g-sb-item {
+  height: 38px;
+  flex: 0 0 auto;
+}
+
+/* The group's title folds its rows; the chevron shows only on hover, as the words do the work. */
+.g-sb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  margin-top: 8px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.g-sb-section:first-child .g-sb-head {
+  margin-top: 0;
+}
+.g-sb-head svg {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.g-sb-head:hover {
+  color: var(--fg-primary);
+}
+.g-sb-head:hover svg,
+.g-sb-head:focus-visible svg {
+  opacity: 1;
+}
+
+.g-sb-item {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 40px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.g-sb-item:hover {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+
+.g-sb-item {
+  position: relative;
+}
+
+.g-sb-item.sel {
+  background: var(--line-hover);
+  color: var(--fg-primary);
+  font-weight: 600;
+}
+
+.g-sb-item.sel::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 11px;
+  bottom: 11px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.g-sb-ico {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.g-sb-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: clip;
+  transition: opacity 0.14s ease;
+}
+
+/* Folding keeps every icon where it is (a row's padding puts it in the strip's middle at
+   either width) and only fades the words, so nothing jumps while the width moves. */
+.g-sidebar.collapsed .g-sb-label,
+.g-sidebar.collapsed .g-sb-id,
+.g-sidebar.collapsed .g-sb-acctcaret {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A shortcut's tile icon, and the dot over Shared while an invitation waits. */
+.g-sb-libico {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+
+.g-sb-dot {
+  position: absolute;
+  top: -3px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px var(--frame-bg);
+}
+
+/* ---- Foot: the account, opening in place ---- */
+.g-sb-grow {
+  flex: 1 1 auto;
+  min-height: 12px;
+}
+.g-sb-bottom {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+}
+.g-sb-bottom .g-sb-item {
+  height: 38px;
+  flex: 0 0 auto;
+}
+
+.g-sb-foot {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.g-sb-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.g-sb-account:hover {
+  background: var(--line-06);
+}
+
+/* Its middle on the icons' column above it, at either width. */
+.g-sb-avatar {
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-wash-strong);
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.g-sb-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  transition: opacity 0.14s ease;
+}
+
+.g-sb-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--fg-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.g-sb-mail {
+  font-size: 12.5px;
+  color: var(--fg-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Points up while closed (it opens upwards), down once open. */
+.g-sb-acctcaret {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  color: var(--fg-mute);
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease, opacity 0.14s ease;
+}
+
+.g-sb-foot.open .g-sb-acctcaret {
+  transform: rotate(90deg);
+}
+
+/* The rows under the account, laid out only while open (and while the block slides back
+   down); the foot's own slide is the motion, so nothing here animates. */
+.g-sb-acctbody {
+  display: none;
+}
+
+.g-sb-foot.shown .g-sb-acctbody {
+  display: block;
+}
+
+.g-sb-acctinner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.g-sb-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+}
+
+.g-sb-storagerow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--fg-mute);
+  white-space: nowrap;
+}
+
+.g-sb-storagerow:first-child {
+  font-size: 12.5px;
+  color: var(--fg-dim);
+}
+
+.g-sb-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-hover);
+  overflow: hidden;
+}
+
+.g-sb-barfill {
+  height: 100%;
+  border-radius: 2px;
+}
+
+.g-sb-acctitem {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  height: 38px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-dim);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.g-sb-acctitem:hover {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+
+.g-sb-acctitem.danger {
+  color: var(--error);
+}
+
+.g-sb-acctitem.danger:hover {
+  background: rgba(var(--error-rgb), 0.12);
+  color: var(--error);
+}
+
+/* Light mode: the words a shade darker and the pick a clear step, so the frame does not
+   read washed out on a white page. */
+:root[data-theme="light"] .g-sb-item {
+  color: var(--fg-soft);
+}
+:root[data-theme="light"] .g-sb-item.sel {
+  background: rgba(0, 0, 0, 0.075);
+  color: var(--fg-primary);
+}
+:root[data-theme="light"] .g-sb-item:hover:not(.sel) {
+  background: rgba(0, 0, 0, 0.045);
+}

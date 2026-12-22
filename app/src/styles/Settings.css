@@ -1,0 +1,952 @@
+/*
+ * Photos for Proton
+ * Copyright (C) 2026 Akoos <https://akoos.eu>
+ *
+ * Source:  https://github.com/gitakoos/photos-desktop
+ * Website: https://www.photosforproton.eu
+ *
+ * This file is part of Photos for Proton.
+ *
+ * Photos for Proton is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* Settings is a page of its own over the current view, as the system settings are:
+   every part under its heading, one setting per card. */
+.st-page {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  overflow-y: auto;
+  background: var(--bg0);
+  scrollbar-width: thin;
+}
+.st-page-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 26px 32px 6px;
+}
+.st-page-ico {
+  display: grid;
+  place-items: center;
+  color: var(--fg-primary);
+}
+.st-page-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--fg-primary);
+}
+.st-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  max-width: 1000px;
+  padding: 18px 32px 48px;
+}
+/* A search's results: every part at once, only what matches left. */
+.st-results {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.st-results [data-miss] {
+  display: none !important;
+}
+
+/* Finding a setting by its name, at the head of the page. */
+.st-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(320px, 40%);
+  height: 36px;
+  margin-left: auto;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--fg-mute);
+  cursor: text;
+}
+.st-search:focus-within {
+  border-color: var(--fg-mute);
+}
+.st-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 13.5px;
+}
+.st-search input::-webkit-search-cancel-button {
+  display: none;
+}
+.st-search-clear {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--fg-mute);
+  cursor: pointer;
+}
+.st-search-clear:hover {
+  background: var(--line-hover);
+  color: var(--fg-primary);
+}
+
+/* The account's card: who is signed in and how full the storage is. */
+.st-avatar {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--on-accent);
+  font-size: 16px;
+  font-weight: 600;
+}
+.st-account .st-text {
+  max-width: 460px;
+}
+.st-storage-bar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+}
+.st-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px 2px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg-primary);
+}
+.st-section-ico {
+  display: grid;
+  place-items: center;
+  color: var(--fg-dim);
+}
+.st-section-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* The icon at a card's start, as the system settings draw theirs. */
+.st-row-ico {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  color: var(--fg-soft);
+}
+
+/* One card per setting, a small gap between them. */
+.st-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* Two groups of rows one after the other keep the rows' own gap, never touching. */
+.st-rows + .st-rows:not(.st-rows-gap) {
+  margin-top: 4px;
+}
+
+.st-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 64px;
+  padding: 14px 18px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+label.st-row:hover,
+.st-row-link:hover {
+  background: color-mix(in srgb, var(--surface), var(--fg-primary) 5%);
+}
+
+/* Storage keeps its two measured blocks spaced apart rather than grouped: each is a
+   card with its own frame and a button, not a one-line setting. */
+.st-storage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* A row whose setting cannot apply right now. The label stays legible — the row has
+   to be readable to explain itself — so only the switch and the pointer go. */
+.st-row.off {
+  cursor: default;
+}
+.st-row.off .st-label {
+  color: var(--fg-mute);
+}
+.st-row.off .st-switch {
+  opacity: 0.4;
+  cursor: default;
+}
+.st-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.st-label {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg-primary);
+}
+.st-desc {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-mute);
+}
+
+/* The drive's address: selectable, and broken anywhere rather than overflowing. */
+.st-address {
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+/* A row whose control is a way out rather than a setting: it leads to a Windows page
+   this app cannot stand in for, so it reads as secondary to the switches around it. */
+.st-row-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  margin-top: 1px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+.st-row-btn:hover {
+  border-color: var(--fg-mute);
+}
+
+/* The drive's address: a host field, a port field and the button that applies them. */
+.st-server {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.st-field {
+  height: 32px;
+  min-width: 0;
+  width: 150px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  font-family: ui-monospace, "SF Mono", "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  font-size: 12.5px;
+}
+.st-field.st-port {
+  width: 90px;
+}
+.st-field:focus {
+  outline: none;
+  border-color: var(--fg-mute);
+}
+.st-row-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* A status line under a row's text with its own small buttons beside it: the download
+   that keeps photos on this PC, and the answer about copies held back. */
+.st-keep-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.st-keep-line > .st-desc {
+  margin: 0;
+}
+
+/* A standalone explanation under a card, not attached to a control. */
+.st-note {
+  margin: 0;
+  padding: 0 2px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--fg-mute);
+}
+
+/* Under a group of rows it keeps a little air from the last card. */
+.st-rows + .st-note {
+  margin-top: 10px;
+}
+
+/* The same line carrying a refusal instead of an explanation. */
+.st-note.bad {
+  color: var(--error);
+}
+
+/* "Restart to apply" prompt, shown after toggling the File Explorer preference. */
+.st-restart {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--accent-wash);
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+.st-restart-btn {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 14px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---- Storage: what each kind of local copy costs, and the button that reclaims it ---- */
+
+/* Names the block below it. The pane holds two, for the two different places a photo
+   can be kept, so each needs saying which one it is measuring. */
+.st-subhead {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--fg-mute);
+  padding: 0 2px;
+}
+/* The second block starts a new group, so it gets air above it; the first sits
+   straight under the pane title. */
+.st-subhead + .st-usage {
+  margin-top: -4px;
+}
+.st-note + .st-subhead {
+  margin-top: 8px;
+}
+
+.st-usage {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 78px;
+  padding: 14px 18px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.st-usage-main {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.st-usage-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.st-usage-size {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--fg-primary);
+}
+.st-usage-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--fg-mute);
+}
+
+.st-free-btn {
+  flex: 0 0 auto;
+  height: 34px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  color: var(--on-accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.st-free-btn:disabled {
+  background: var(--surface-2);
+  color: var(--fg-mute);
+  cursor: default;
+}
+
+/* Determinate: the host reports done/total copies as the pass runs. */
+.st-progress {
+  height: 5px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+.st-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+/* ---- Switch ---- */
+.st-switch {
+  flex: 0 0 auto;
+  appearance: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.st-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  transition: transform 0.15s ease;
+}
+.st-switch:checked {
+  background: var(--accent);
+}
+.st-switch:checked::after {
+  transform: translateX(18px);
+}
+/* Not accepting a click: the change it asks for is still running, or the state it
+   should be showing has not been read yet. Without this it looks live while it is not. */
+.st-switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* ---- Segmented control (theme picker) ---- */
+.st-seg {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--pill-bg);
+  border: 0.5px solid var(--border);
+}
+
+.st-seg-btn {
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.st-seg-btn:hover:not(.on) {
+  color: var(--fg-primary);
+}
+
+.st-seg-btn.on {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.st-seg-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* A choice too wide to sit beside its label: it goes under the text instead. */
+.st-seg.st-seg-under {
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* ---- Dropdown (language picker) ----
+ *
+ * The app's own listbox rather than a native <select>: the OS control cannot be
+ * themed to match the panel and reads as foreign in dark mode. A fixed scrim under
+ * the menu catches the outside click that closes it. */
+.st-dropdown {
+  flex: 0 0 auto;
+  position: relative;
+  margin-top: 1px;
+}
+.st-dropdown-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 150px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--fg-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+.st-dropdown-btn > span {
+  flex: 1 1 auto;
+  text-align: left;
+}
+.st-dropdown-btn > svg {
+  flex: 0 0 auto;
+  color: var(--fg-mute);
+}
+.st-dropdown-btn:hover {
+  border-color: var(--fg-mute);
+}
+.st-dropdown-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+.st-dropdown-menu {
+  position: absolute;
+  z-index: 11;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 100%;
+  max-height: 240px;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  overflow-y: auto;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+.st-dropdown-item {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg-dim);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.st-dropdown-item:hover:not(.on) {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+.st-dropdown-item.on {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ---- Palette swatches ---- */
+.st-swatches {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+  justify-content: flex-end;
+  max-width: 240px; /* all seven on one row in the wider pane */
+  margin-top: 1px;
+}
+
+.st-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--sw);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.st-swatch:hover {
+  transform: scale(1.08);
+}
+
+.st-swatch.on {
+  box-shadow: 0 0 0 2px var(--page-bg), 0 0 0 4px var(--fg-primary);
+}
+
+/* ---- About ---- */
+/* The app's identity, a header sitting above the grouped card: name and running version. */
+.st-about {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 2px 2px 14px;
+}
+.st-about-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--fg-primary);
+}
+.st-about-ver {
+  font-size: 12.5px;
+  color: var(--fg-mute);
+}
+
+/* A whole row that is itself a link out (author, support, website, source). Resets the
+   button so it reads as one of the list rows, then tints on hover to say it is clickable. */
+.st-row-link {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  transition: background 0.12s ease;
+}
+
+/* The "opens in the browser" mark, centred against the row's two lines. */
+.st-row-link > svg {
+  flex: 0 0 auto;
+  align-self: center;
+  color: var(--fg-mute);
+}
+
+/* The pane's one action button (check for updates / update now). A quiet bordered
+   button, matching the File-types "open" one, rather than a filled gradient that
+   fought the calm of the pane and left its white label hard to read. */
+.st-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  margin-top: 1px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease;
+}
+.st-btn:hover:not(:disabled) {
+  border-color: var(--fg-mute);
+}
+.st-btn:disabled {
+  color: var(--fg-mute);
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* A value shown verbatim (a URL), so it takes a mono face. */
+.st-mono {
+  font-family: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  font-size: 12.5px;
+}
+
+/* ---- From your phone ---- */
+.st-intro {
+  margin: 0 0 16px;
+  max-width: 70ch;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
+.st-rows-gap {
+  margin-top: 16px;
+}
+.st-status {
+  color: var(--fg-dim);
+}
+/* A small info button beside a setting's name; what it says opens below the description.
+   Centred on the name's line and kept inside its height, so the row matches the others. */
+.st-label:has(> .st-info) {
+  display: flex;
+  align-items: center;
+}
+.st-info {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin: -2px 0 -2px 4px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.st-info:hover,
+.st-info[aria-expanded="true"] {
+  background: var(--pill-bg);
+  color: var(--fg-primary);
+}
+.st-info:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.st-info:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+/* The status line of the backup, with its refresh button at the end. */
+.st-sync {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.st-sync > .st-info {
+  margin: -2px 0;
+}
+/* A line under a setting that warns rather than explains. */
+.st-desc.bad {
+  color: var(--error);
+}
+.st-progress {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 2px;
+  background: var(--line-hover);
+  overflow: hidden;
+}
+.st-progress > div {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+/* The way back from a page under Machine learning, with the page's name. */
+.st-back {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px -6px;
+  padding: 6px 10px 6px 6px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.st-back:hover {
+  background: color-mix(in srgb, var(--surface), var(--fg-primary) 5%);
+}
+.st-back > svg {
+  color: var(--fg-dim);
+}
+
+/* The phone's block under the machine learning one, in the same pane. */
+.st-subhead-gap {
+  margin: 26px 0 10px;
+}
+
+/* The backups on Drive: a device per card, read only, so no hover; the note above sits close. */
+.st-subhead-gap + .st-note {
+  margin: -4px 0 10px;
+}
+.st-copies:not(:empty) + .st-note,
+.st-note + .st-copies {
+  margin-top: 0;
+}
+.st-copy {
+  cursor: default;
+  min-height: 58px;
+}
+
+/* ---- Labels: one card, a field that searches and makes, the list under it ---- */
+.st-labels {
+  display: flex;
+  flex-direction: column;
+  margin-top: 4px;
+  border-radius: 8px;
+  background: var(--surface);
+  overflow: hidden;
+}
+.st-labels-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--fg-mute);
+}
+.st-labels-field input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 14px;
+}
+.st-labels-list {
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 6px;
+  scrollbar-width: thin;
+}
+.st-label-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg-soft);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+}
+.st-label-row:hover {
+  background: color-mix(in srgb, var(--surface), var(--fg-primary) 5%);
+}
+.st-label-row > svg {
+  flex: none;
+  color: var(--fg-dim);
+}
+.st-label-new {
+  cursor: pointer;
+  color: var(--fg-primary);
+}
+.st-label-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-primary);
+}
+.st-label-count {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--fg-mute);
+}
+.st-label-act {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--fg-dim);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+.st-label-row:hover .st-label-act,
+.st-label-act:focus-visible {
+  opacity: 1;
+}
+.st-label-act:hover {
+  background: var(--line-hover);
+  color: var(--fg-primary);
+}
+.st-label-edit {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  outline: none;
+  background: var(--page-bg);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 14px;
+}
+.st-labels-empty {
+  padding: 14px 12px;
+  font-size: 13px;
+  color: var(--fg-mute);
+}
+
+/* A file the scan could not read: the part that opens it in the viewer, then its two buttons. */
+.st-miss-open {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.st-miss-open:disabled {
+  cursor: default;
+}
+.st-miss-open .st-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-miss-open:hover:not(:disabled) .st-label {
+  text-decoration: underline;
+}
+.st-miss-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}

@@ -1,0 +1,616 @@
+/*
+ * Photos for Proton
+ * Copyright (C) 2026 Akoos <https://akoos.eu>
+ *
+ * Source:  https://github.com/gitakoos/photos-desktop
+ * Website: https://www.photosforproton.eu
+ *
+ * This file is part of Photos for Proton.
+ *
+ * Photos for Proton is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License version 3 as
+ * published by the Free Software Foundation.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ */
+
+/* ---- The shortcut row at the top of the Albums tab ----
+   The Android app's tiles: a 64px rounded square with the icon in it, the name under it. */
+.lib-tiles {
+  display: flex;
+  gap: 12px;
+  /* A tile's square sits 4px inside its column; this puts the first square on the page's edge. */
+  margin-left: -4px;
+  padding: 8px 0 20px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lib-tile {
+  flex: 0 0 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.lib-tilebox {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  background: var(--bg2);
+  color: var(--fg-dim);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.lib-tilebox {
+  position: relative;
+}
+.lib-tiledot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.lib-tile:hover .lib-tilebox {
+  color: var(--fg-primary);
+  filter: brightness(1.15);
+}
+.lib-tile:active .lib-tilebox {
+  transform: scale(0.95);
+}
+.lib-tilelabel {
+  max-width: 100%;
+  font-size: 12.5px;
+  line-height: 1.25;
+  text-align: center;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---- People and labels ----
+   The Android app's person card: the picture fills a 132:168 card, a dark fade at the foot
+   carries the name and the count in white. */
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
+  padding-top: 4px;
+}
+.lib-card {
+  position: relative;
+  aspect-ratio: 132 / 168;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  border-radius: 16px;
+  background: var(--bg2);
+  cursor: pointer;
+  isolation: isolate;
+  /* A page of people mounts every card: one off screen is neither laid out nor painted,
+     and its lazy cover is not fetched. Its size stays its own, set by the column width
+     and the aspect ratio above, so the scrollbar does not move as cards come and go. */
+  content-visibility: auto;
+}
+.lib-card::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 76px;
+  background: linear-gradient(to bottom, transparent, rgba(0, 0, 0, 0.66));
+  pointer-events: none;
+}
+.lib-card:hover {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.lib-cardimg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The face's square, as tall as the card and centred, so its sides are cut as a cover is. */
+.lib-facebox {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  aspect-ratio: 1 / 1;
+  transform: translateX(-50%);
+  overflow: hidden;
+}
+.lib-facebox img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lib-cardtext {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+.lib-cardname {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lib-cardcount {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 12px;
+  font-weight: 500;
+}
+.lib-note {
+  max-width: 52ch;
+  margin: 0 auto;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--fg-dim);
+}
+.lib-note.warn {
+  margin: 0 0 10px;
+  text-align: left;
+  color: var(--error);
+}
+.lib-retry {
+  margin-top: 12px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.lib-retry:hover {
+  border-color: var(--accent);
+}
+.lib-skeleton {
+  animation: lib-pulse 1.4s ease-in-out infinite;
+}
+@keyframes lib-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+/* ---- The Collection: a section per kind of memory, a sideways row of cards in each ---- */
+.lib-collection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+.lib-sectionhead {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 0 8px;
+  border: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.lib-sectionhead svg {
+  color: var(--fg-mute);
+}
+.lib-sectionhead:hover svg {
+  color: var(--fg-primary);
+}
+.lib-row {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  /* The hover ring stands 4px off a card; the row's own edge would cut it, so the row
+     reaches that much past the page's edge and pads it back. */
+  margin: 0 -6px;
+  padding: 6px 6px 8px;
+  scrollbar-width: thin;
+}
+.lib-rowcell {
+  flex: 0 0 auto;
+}
+.lib-rowcell .lib-card {
+  width: 100%;
+}
+
+/* A person or label the search found, ahead of the categories: its glyph, then its name. */
+.lib-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---- People found on this computer: the named, then the groups still to name ---- */
+.lib-subhead {
+  margin: 0;
+  padding: 22px 0 10px;
+  color: var(--fg-primary);
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lib-note.scan {
+  margin: 0 0 12px;
+  text-align: left;
+}
+
+/* ---- The hidden people: a heading that opens and closes the list ---- */
+.lib-hiddenhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 22px 0 10px;
+  border: none;
+  background: none;
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.lib-hiddenhead svg {
+  color: var(--fg-mute);
+  transition: transform 0.15s ease;
+}
+.lib-hiddenhead[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.lib-hiddenhead:hover svg {
+  color: var(--fg-primary);
+}
+.lib-hiddencount {
+  color: var(--fg-mute);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* ---- "Might be the same person" ---- */
+.lib-suggest {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  gap: 10px;
+}
+.lib-suggestcard {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--bg2);
+}
+.lib-suggestfaces {
+  flex: 0 0 auto;
+  display: flex;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+.lib-suggestface {
+  position: relative;
+  display: block;
+  /* Never squeezed by a long name beside it: a narrower circle is an oval. */
+  flex: none;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--line-06);
+  box-shadow: 0 0 0 2px var(--bg2);
+}
+.lib-suggestface + .lib-suggestface {
+  margin-left: -10px;
+}
+.lib-suggesttext {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.lib-suggestname {
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-suggestcount {
+  color: var(--fg-mute);
+  font-size: 12.5px;
+}
+.lib-suggestactions {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.lib-suggestbtn {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--fg-primary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+.lib-suggestbtn:hover:not(:disabled) {
+  border-color: var(--fg-mute);
+}
+.lib-suggestbtn.primary {
+  border-color: transparent;
+  background: var(--accent-wash);
+  color: var(--accent);
+}
+.lib-suggestbtn.primary:hover:not(:disabled) {
+  background: var(--accent-wash-strong);
+}
+.lib-suggestbtn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+
+/* ---- A person's side panel: photos that might be them, and "Find more photos" ---- */
+.lib-findpanel {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 340px;
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  /* No slide-in: on Linux the animation gave the panel a layer of its own that WebKitGTK
+     then repainted only where its text changed, leaving the desktop showing through the
+     rest of a transparent window. */
+}
+.lib-findhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 12px 8px 18px;
+}
+.lib-findtitle {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  color: var(--fg-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lib-findclose {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+.lib-findclose:hover {
+  background: var(--line-06);
+  color: var(--fg-primary);
+}
+.lib-findsweep {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 18px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.lib-findsweep .lib-suggestbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.lib-findnote {
+  margin: 0;
+  color: var(--fg-dim);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.lib-findbar {
+  align-self: stretch;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line-06);
+}
+.lib-findbar > div {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+.lib-findlist {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 14px 18px;
+  scrollbar-width: thin;
+}
+.lib-findgrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.lib-findcell {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: var(--bg2);
+  cursor: pointer;
+}
+.lib-findcell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 0.12s ease;
+}
+.lib-findcell:hover::after {
+  box-shadow: inset 0 0 0 2px var(--fg-mute);
+}
+.lib-findactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--line);
+}
+.g-scroll.with-panel {
+  margin-right: 340px;
+}
+
+/* ---- Faces in no group, and naming one or a few ---- */
+.lib-seemore {
+  display: block;
+  margin: 14px auto 0;
+}
+.lib-loosegrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+.lib-looseactions {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--menu-shadow);
+}
+.lib-loosecount {
+  color: var(--fg-dim);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lib-namer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lib-namerfield {
+  flex: 1 1 220px;
+  min-width: 180px;
+  height: 34px;
+}
+
+/* ---- The people on the photo, in the viewer's details ---- */
+.lib-photofaces {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.lib-photofaces-title {
+  margin: 0 0 10px;
+  color: var(--fg-primary);
+  font-size: 14px;
+  font-weight: 600;
+}
+.lib-photofaces-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lib-photoface {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lib-photoface-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lib-photoface-row .lib-suggestface {
+  width: 40px;
+  height: 40px;
+  box-shadow: none;
+}
+.lib-photoface-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lib-photoface-name.dim {
+  color: var(--fg-mute);
+  font-weight: 500;
+}
+.lib-photoface-notthis {
+  align-self: flex-start;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

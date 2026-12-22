@@ -1,0 +1,264 @@
+[package]
+name = "app"
+version = "1.6.0"
+description = "Photos for Proton, desktop"
+authors = ["Akoos"]
+edition = "2021"
+
+[lib]
+# The `_lib` suffix may seem redundant but it is necessary
+# to make the lib name unique and wouldn't conflict with the bin name.
+# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
+name = "app_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+# The shipped executable's filename. Without this the binary is named after the
+# package and lands as `app.exe`, which is what a user sees in Task Manager's details
+# and in the install folder: a generic name that says nothing about what it is or who
+# it came from. The package stays `app` so no module path or crate name moves with it.
+#
+# `path` is not optional here. Cargo only infers `src/main.rs` for a bin target named
+# after the package; any other name sends it looking for `src/bin/<name>.rs`.
+[[bin]]
+name = "photosforproton"
+path = "src/main.rs"
+
+[features]
+# Opt-in for a diagnostic build only: WebKit's Web Inspector, opened at start when the
+# app is run with PFP_DEVTOOLS=1. `bash flatpak/build-local.sh --devtools` builds with it.
+devtools = ["tauri/devtools"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+zeroize = "1"
+# `tray-icon`     - the system-tray icon so the app runs in the background.
+# `image-png`     - load the bundled PNG icon for the tray.
+# `protocol-asset`- lets the webview read one staging folder from disk, which is how the
+#                   viewer shows a full-resolution original without sending the whole
+#                   file over the JSON-RPC channel. Its reach is the `assetProtocol`
+#                   scope in tauri.conf.json, and nothing else.
+# `macos-private-api` - the window is transparent and draws its rounded frame itself
+#                   (`framed` in lib.rs), which on macOS takes the private window API.
+#                   It changes nothing on Windows or Linux. It is listed here rather than
+#                   under a macOS target because the build checks this entry against
+#                   `macOSPrivateApi` in tauri.conf.json and refuses one without the other.
+tauri = { version = "2", features = ["image-png", "protocol-asset", "macos-private-api"] }
+tauri-plugin-opener = "2"
+# Single-instance: a second launch focuses the running window instead of starting
+# a duplicate copy.
+# Native file / folder picker for the upload dialog and for the save-to-folder
+# download. On Linux under Flatpak this is the file-chooser portal.
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# A local photo's own details, read here rather than in the sidecar: opening a file
+# from Explorer must work with no vault and no sign-in, so nothing on that path may
+# depend on the SDK process being up.
+#
+# Both are header-only readers, which is the point: neither ever decodes an image, so
+# a 100 MP file costs the same as a small one and the memory ceiling stays flat.
+# `imagesize` reads the dimensions straight out of the container header and has no
+# dependencies of its own; `kamadak-exif` is the de-facto EXIF reader for Rust, is
+# pure safe Rust, and parses the EXIF block for every container that matters here
+# (JPEG, PNG, WebP, TIFF, HEIF). The `image` crate would do both, but it pulls a large
+# decoder tree to answer a question that lives in the first few kilobytes. Pure Rust,
+# so they cross to every platform even though the local-file paths are Windows-only.
+imagesize = "0.15"
+kamadak-exif = "0.6"
+# The write side of the same philosophy, for the photo editor's save. `little_exif` is
+# pure, safe Rust that manipulates the EXIF/APP1 segment without ever decoding a pixel.
+# Vendored 0.6.23 (see vendor/little_exif): upstream still asks for quick-xml 0.37, which
+# RUSTSEC-2026-0194 and -0195 cover (a crafted XMP packet can stall or exhaust memory). The
+# local copy reads XMP through quick-xml 0.41, the release that fixes both, which its code
+# builds against as it is; nothing else is changed.
+little_exif = { path = "vendor/little_exif" }
+# In-app encrypted store: an AES-256-GCM data key, itself sealed at rest with a
+# per-platform keystore (user-scope DPAPI on Windows, the Secret Service on Linux).
+aes-gcm = "0.11"
+base64 = "0.23"
+# The updater checks the installer's Ed25519 signature (minisign format) before running
+# it. No dependencies of its own.
+minisign-verify = "=0.3.0"
+semver = "1"
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon"] }
+tauri-plugin-single-instance = "2"
+
+[target.'cfg(target_os = "ios")'.dependencies]
+tauri-plugin-photos-mobile = { path = "mobile-plugin" }
+photos-mobile-media = { path = "mobile-media" }
+
+# Windows-only integration: the Cloud Filter mount, WIC image decoding, the shell,
+# WebView2 suspend, the registry, and DPAPI sealing. None of it exists on Linux, where
+# the File Explorer, local-file and shell-thumbnail features are simply absent and the
+# app is a browse-and-download-to-folder client.
+#
+# The tray popup foreground trick lives here too: Tauri's set_focus is blocked by
+# Windows' foreground lock when the app is not already active, so we use
+# SetForegroundWindow with the AttachThreadInput trick.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_System_Threading",
+  "Win32_System_Com",
+  # WIC, the imaging component Windows itself decodes with. It is how a local HEIC
+  # reaches the viewer without this app carrying a codec of its own: whatever the OS
+  # can open, the viewer can show, and whatever it cannot is reported as such rather
+  # than shipped around. StructuredStorage comes with it because the encoder hands
+  # back its options as an IPropertyBag2.
+  "Win32_Graphics_Imaging",
+  "Win32_System_Com_StructuredStorage",
+  # DwmSetWindowAttribute: with a lock set, the taskbar preview and Peek show the app's icon,
+  # never a picture of the photos the window held when it went away.
+  "Win32_Graphics_Dwm",
+  # EXIF records a capture time as a bare wall clock with no zone, so turning one into
+  # an instant needs the OS's own rules for that date (DST included).
+  "Win32_System_Time",
+  # GetLocalTime, so an edited photo's saved copy is named with the local wall clock the
+  # person reading their own folder expects, not UTC.
+  "Win32_System_SystemInformation",
+  # Convert a plain file back to a placeholder (CfConvertToPlaceholder) on a Win32
+  # handle. The cloud-filter crate only offers this through its oplock handle, which
+  # CfConvertToPlaceholder rejects with ERROR_INVALID_HANDLE, so we call it directly.
+  # (CfConvertToPlaceholder is gated behind Win32_System_IO — it takes an OVERLAPPED.)
+  "Win32_Storage_CloudFilters",
+  "Win32_System_IO",
+  # GetFileAttributesExW: read a placeholder's attributes WITHOUT opening it.
+  # std::fs::metadata opens the file to stat it, and to the Cloud Filter driver an
+  # open that is not marked no-recall is a data access, so it hydrates the file.
+  "Win32_Storage_FileSystem",
+  # Whether the PC runs on battery, which holds the pass that keeps every photo on this PC.
+  "Win32_System_Power",
+  # The app's own CPU time and memory, and its WebView2 processes', for the resource lines
+  # Detailed logging writes (resource_log.rs).
+  "Win32_System_ProcessStatus",
+  "Win32_System_Diagnostics_ToolHelp",
+  # The system's SHA-1 (BCrypt), to check a copy in the Explorer folder against the digest
+  # its cloud revision records before it is marked in sync or freed.
+  "Win32_Security_Cryptography",
+  # SHChangeNotify, so a file association switched on or off in Settings reaches
+  # Explorer's "Open with" straight away instead of after a sign-out, and
+  # ShellExecuteW to hand the default-apps page to the shell. Also
+  # IShellItemImageFactory, which is how a video reaches Proton with a thumbnail:
+  # the shell hands back the picture Explorer itself shows for that file, so no
+  # video decoder has to ship here to get one.
+  "Win32_UI_Shell",
+  # COMDLG_FILTERSPEC, the file-type filter of the upload's own picker (device_pick.rs).
+  "Win32_UI_Shell_Common",
+  # IShellItem::GetAttributes takes its SFGAO_FLAGS from here, to tell a device's folder from a file.
+  "Win32_System_SystemServices",
+  # IShellItem2::GetUInt32/GetUInt64, which is how a video's length and frame size
+  # reach the upload: the shell answers from the same item the picture comes off, so
+  # no media decoder ships here for that either.
+  "Win32_UI_Shell_PropertiesSystem",
+  # IShellItemImageFactory::GetImage returns its picture as an HBITMAP, and the
+  # windows crate gates that one method behind the GDI feature that names the type.
+  "Win32_Graphics_Gdi",
+  # The user's display language, for a notification sent before the window has said
+  # which language it is in.
+  "Win32_Globalization",
+  # The notification that says what a delete in File Explorer did: Explorer itself says
+  # "permanently", and the photo went to the Proton trash.
+  "UI_Notifications",
+  # Whether the connection is metered, which holds the same pass.
+  "Networking_Connectivity",
+  "Data_Xml_Dom",
+  # Windows Hello, the lock on the Hidden page, and the interop that parents its prompt
+  # to the app's window.
+  "Security_Credentials_UI",
+  "Win32_System_WinRT",
+] }
+# Registers the "Proton Photos" folder as a Windows Cloud Filter sync root so it
+# shows in the Explorer navigation pane (files-on-demand comes later).
+# Vendored 0.0.6 (see vendor/cloud-filter): upstream's callback trampolines
+# `.unwrap()` the failure report to the OS, which aborts the process on the FFI
+# thread when a download fails and the OS has already dropped the request. The
+# local copy reports the failure without aborting; nothing else is changed.
+cloud-filter = { path = "vendor/cloud-filter" }
+# cloud-filter's own windows version (0.58): we register the sync root directly
+# through it to set InSyncPolicy = PreserveInsyncForSyncEngine (a download-only
+# provider needs this so files stay in-sync and can be "freed up"); the crate's typed
+# builder cannot express it. Pinned to match the crate's version so the HSTRING types
+# unify with SyncRootId::as_hstring().
+windows058 = { package = "windows", version = "=0.58.0", features = [
+  "Foundation",
+  "Storage",
+  "Storage_Provider",
+  "Security_Cryptography",
+] }
+# Suspend the main window's WebView2 while the app sits in the tray, so it stops
+# holding ~200 MB of renderer memory in the background (state is kept; it resumes on
+# show). Tauri's `with_webview` hands us the controller; TrySuspend needs the raw
+# WebView2 COM interface. Pinned to Tauri's own version so the interface types unify.
+webview2-com = "0.39"
+# The `#[implement]` macro used for the TrySuspend completion handler expands to bare
+# `windows_core::` paths, so windows-core must be a direct dependency by that name. Same
+# version webview2-com-sys binds against, so the COM interface traits unify.
+windows-core = "0.62"
+# The asynchronous answer Windows Hello's prompt gives. Already in the build through the
+# windows crate, which moved its async types here; named directly to wait on that answer.
+windows-future = "0.3"
+# The "show in File Explorer" preference (HKCU), shared with the installer checkbox.
+winreg = "0.56"
+# Seals the store's AES-256-GCM data key at rest with user-scope DPAPI. No entry is
+# created anywhere the system can enumerate (no credential store, no registry).
+windows-dpapi = "0.2"
+
+# Linux: seal the same store key through the OS keyring, which on a Linux desktop is the
+# Secret Service (gnome-keyring / kwallet) over D-Bus. Under Flatpak this needs the
+# org.freedesktop.secrets talk permission. Pure-Rust crypto so no system crypto library
+# is linked into the sandbox.
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3", features = ["sync-secret-service", "crypto-rust"] }
+# A video's frame and length for its upload, asked of GStreamer: the media framework a
+# Linux desktop already plays these files with (upload_frame.rs). 0.21 is the line built
+# on the same glib 0.18 as the GTK stack above, so no second glib is pulled in.
+gstreamer = "0.21"
+gstreamer-app = "0.21"
+gstreamer-pbutils = "0.21"
+# A HEIC or HEIF still's picture, from the runtime's own libheif, whose HEVC decoder (the
+# libde265 plugin in the runtime's codecs extension) reads what an iPhone writes. v1_18 is
+# the oldest API this needs; newer libheif (1.20 in GNOME 50) serves it unchanged. The
+# decoded picture is written with jpeg-encoder, which has no deps.
+libheif-rs = { version = "3", default-features = false, features = ["v1_18"] }
+jpeg-encoder = "0.6"
+# The "Proton Photos" place in the file manager: a WebDAV server on the loopback
+# interface, which GVfs (Files, Nemo, Thunar, Caja) and KIO (Dolphin) mount natively. A
+# FUSE mount made inside the sandbox would be invisible to the file manager outside it.
+# tiny_http is small, synchronous and dependency-light; httpdate formats the dates.
+tiny_http = "0.12"
+httpdate = "1"
+# Starting at sign-in through the XDG Background portal (autostart.rs). The crate the
+# keyring's Secret Service support already builds, so it adds nothing new.
+dbus = "0.9"
+# Sending a file to the trash (local_file.rs): GIO, which the GTK stack already builds, puts
+# it in the freedesktop trash, or asks the trash portal from inside the sandbox.
+gio = "=0.18.4"
+
+# macOS: the same store key sealed in the login Keychain. Without `apple-native` the
+# keyring crate has no store for this platform and silently falls back to a mock one that
+# forgets the key on exit.
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+# Touch ID, or the Mac's own password where there is none, for the app lock and Hidden
+# (hello.rs). The LocalAuthentication bindings are the only new crate: objc2, its Foundation
+# bindings and block2 are the versions Tauri already builds with on this platform.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSError", "NSFileManager", "NSURL"] }
+objc2-local-authentication = { version = "=0.3.2", default-features = false, features = ["std", "block2", "LAContext"] }
+block2 = "0.6"
+# getrusage and proc_pidinfo, for the app's own CPU time and memory in the resource lines
+# Detailed logging writes (resource_log.rs). Already in the build through Tauri.
+libc = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true
+# panic stays "unwind": a panic in a worker thread must not end the app.
