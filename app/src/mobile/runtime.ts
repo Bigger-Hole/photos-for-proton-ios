@@ -424,13 +424,6 @@ export function createMobileRuntime(native: Adapters) {
             params.analysis === true,
           )
         ).map((r) => ({ uid: r.uid, dataUrl: r.url }));
-      case "faceModelStatus":
-        return { state: "ready", engine: "Apple Vision" };
-      case "detectFaces": {
-        if (typeof params.rgb !== "string" || params.rgb.length > 1638400)
-          throw new Error("Invalid face preview");
-        return native.detectFaces(params.rgb);
-      }
       case "recognizeText": {
         if (typeof params.handle !== "string") throw new Error("Invalid photo");
         return native.recognizeText(params.handle);
@@ -571,6 +564,14 @@ export function createMobileRuntime(native: Adapters) {
           await native.media.discard(original.handle).catch(() => {});
         }
       }
+      case "pickLocation":
+        return native.pickLocation(params.latitude, params.longitude);
+      case "loadVisualIndex":
+        if (typeof params.group !== "string") throw new Error("Invalid scan");
+        return native.loadVisualIndex(params.group);
+      case "saveVisualIndex":
+        if (typeof params.group !== "string" || typeof params.value !== "string") throw new Error("Invalid scan");
+        return native.saveVisualIndex(params.group, params.value);
       case "analysePreview":
         if (typeof params.encoded !== "string" || typeof params.group !== "string")
           throw new Error("Invalid preview");

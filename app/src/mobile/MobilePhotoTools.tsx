@@ -21,6 +21,15 @@ export const MobilePhotoTools: React.FC<MobilePhotoToolsProps> = ({
   active,
 }) => {
   const [open, setOpen] = useState<string | null>(null);
+  const toolbar = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!toolbar.current?.contains(event.target as Node)) setOpen(null);
+    };
+    document.addEventListener("pointerdown", outside, true);
+    return () => document.removeEventListener("pointerdown", outside, true);
+  }, [open]);
   const baseId = useId();
 
   const toggle = (panel: string) => {
@@ -47,7 +56,7 @@ export const MobilePhotoTools: React.FC<MobilePhotoToolsProps> = ({
   ].filter(panel => panel.content && (!gallery || panel.label !== "Search"));
 
   return (
-    <div className="mobile-photo-toolbar">
+    <div ref={toolbar} className="mobile-photo-toolbar">
       {panels.map((p) => (
         <button
           key={p.id}

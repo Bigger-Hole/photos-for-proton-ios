@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { LangProvider } from "../lib/i18n";
+import { matchesVisual } from "./MobileDiscovery";
 import { MobileLibrary } from "./MobileLibrary";
 import type { MobileRuntime } from "./runtime";
 vi.mock("@tauri-apps/api/event", () => ({
@@ -219,7 +220,8 @@ it("opens Drive from the sidebar, browses folders and filters its media before o
       token: "page",
       items: params.uid === "folder"
         ? [
-            { uid: "nested", name: "Trips", folder: true, mime: "" },
+            { uid: "nested", name: "Trips", folder: true, mime: "", captureTime: 2 },
+            { uid: "old", name: "Archive", folder: true, mime: "", captureTime: 1 },
             { uid: "drive-image", name: "Beach.jpg", folder: false, mime: "image/jpeg", captureTime: 1 },
             { uid: "drive-video", name: "Beach.mov", folder: false, mime: "video/quicktime", captureTime: 2 },
           ]
@@ -243,6 +245,20 @@ it("opens Drive from the sidebar, browses folders and filters its media before o
     await act(async () => button("Proton Drive").click());
     await act(async () => host.querySelector<HTMLButtonElement>(".mobile-drive-folders button")!.click());
     expect(host.querySelector(".mobile-drive-breadcrumbs [aria-current='location']")?.textContent?.trim()).toBe("Camera");
+    const folders = () => [...host.querySelectorAll(".mobile-drive-folders button")].map(node => node.textContent?.trim());
+    const media = () => [...host.querySelectorAll("button")].map(node => node.textContent).filter(name => name?.startsWith("drive-"));
+    expect(folders()).toEqual(["Trips","Archive"]);
+    expect(media()).toEqual(["drive-video","drive-image"]);
+    await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Sort"]')!.click());
+    const sort = host.querySelector<HTMLSelectElement>('select[aria-label="Sort photos"]')!;
+    await act(async () => {
+      sort.value = "oldest";
+      sort.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(folders()).toEqual(["Archive","Trips"]);
+    expect(media()).toEqual(["drive-image","drive-video"]);
+    await act(async () => document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+    expect(host.querySelector('select[aria-label="Sort photos"]')).toBeNull();
     await act(async () => button("Trips").click());
     const breadcrumbs = host.querySelector(".mobile-drive-breadcrumbs")!;
     expect(breadcrumbs.querySelector("[aria-current='location']")?.textContent).toBe("Trips");
@@ -269,24 +285,28 @@ it("opens Drive from the sidebar, browses folders and filters its media before o
   }
 });
 
-it.each(["fixdates","duplicates","people"] as const)("reviews %s against a mixed library", async initialRoute => {
+it.each(["fixdates","duplicates","library"] as const)("reviews %s against a mixed library", async initialRoute => {
   const host = document.createElement("div"), root = createRoot(host);
   document.body.append(host);
   const items = ["one","two","three"].map((uid,i)=>({uid,tags:[],captureTime:i===2?0:Date.UTC(2023,5,1)}));
+  let saved = "[]";
   const digests: string[] = [];
   const call = vi.fn(async (method:string, params:any) => {
     if (method==="getMetadata") return items.map(({uid},i)=>({uid,name:i===0?"IMG_20200102_120000.jpg":uid+".jpg",originalSize:i===2?200:100}));
     if (method==="getOriginalDigest") { digests.push(params.uid); return {digest:"same"}; }
-    if (method==="analysePreview") return {terms:[],people:params.encoded==="AA=="?[1]:[2]};
+    if (method==="loadVisualIndex") return saved;
+    if (method==="saveVisualIndex") { saved=params.value; return; }
+    if (method==="analysePreview") return {terms:params.encoded==="AA=="?["dog"]:["snow_mountain"]};
     if (method==="getThumbnails") return params.uids.map((uid:string)=>({uid,dataUrl:"data:image/jpeg;base64,"+(uid==="three"?"AQ==":"AA==")}));
     if (method==="saveMetadataCopy") return {};
     return [];
   });
   const click = async (label:string)=>act(async()=>host.querySelectorAll("button").forEach(b=>{if(b.textContent===label)b.click();}));
-  try {
-    await act(async()=>root.render(<LangProvider><MobileLibrary initialRoute={initialRoute} items={items}
+  const render = async()=>act(async()=>root.render(<LangProvider><MobileLibrary initialRoute={initialRoute} items={items}
       loading={false} runtime={{call,releaseThumbnails() {}} as unknown as MobileRuntime} email="fixture@example.test"
       onRefresh={vi.fn()} onLock={()=>{}} onSignOut={()=>{}} onProtectionChanged={()=>{}} /></LangProvider>));
+  try {
+    await render();
     if(initialRoute==="fixdates"){
       expect(host.textContent).toContain("No capture date");
       expect(host.textContent).not.toContain("two.jpg");
@@ -299,12 +319,32 @@ it.each(["fixdates","duplicates","people"] as const)("reviews %s against a mixed
       expect(digests.sort()).toEqual(["one","two"]);
       expect(host.textContent).toContain("Duplicate group 1");
     } else {
-      await click("Analyse photos on this device");
+      if (initialRoute==="library") await act(async()=>host.querySelector<HTMLButtonElement>(".mobile-dock button:last-child")!.click());
+      expect(host.textContent).toContain("Objects and scenes (Beta)");
+      await click("Analyse photos");
       await act(async()=>{await vi.waitFor(()=>expect(call.mock.calls.filter(([m])=>m==="analysePreview")).toHaveLength(3));});
-      expect(host.textContent).toContain("Person 1");
-      expect(host.textContent).toContain("Person 2");
+      if (initialRoute==="library") {
+        await click("snow mountain");
+        expect(host.querySelector<HTMLInputElement>("input[type=search]")?.value).toBe("snow mountain");
+        const matches = () => Array.from(host.querySelectorAll(".mobile-scroller > button"), b => b.textContent).sort();
+        expect(matches()).toEqual(["three"]);
+        await act(async()=>root.render(null));
+        await render();
+        await act(async()=>host.querySelector<HTMLButtonElement>(".mobile-dock button:last-child")!.click());
+        await click("Analyse photos");
+        await click("dog");
+        expect(matches()).toEqual(["one","two"]);
+        expect(call.mock.calls.filter(([m])=>m==="analysePreview")).toHaveLength(3);
+        return;
+      }
     }
   } finally {await act(async()=>root.unmount());host.remove();}
+});
+
+it("matches common object and scene searches against on-device labels", () => {
+  expect(matchesVisual("photos of puppies on beaches", ["dog", "beach"])).toBe(true);
+  expect(matchesVisual("snow mountain", ["snow_mountain"])).toBe(true);
+  expect(matchesVisual("dogs on beaches", ["beach"])).toBe(false);
 });
 
 it("opens Drive and account switching alongside the Android gallery tabs", async () => {
@@ -319,9 +359,16 @@ it("opens Drive and account switching alongside the Android gallery tabs", async
       onSignOut={() => {}} onProtectionChanged={() => {}} onAddAccount={add}
       otherAccounts={<button>Second account</button>} /></LangProvider>));
     const click = async (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+    expect(host.querySelector(".mobile-header > :first-child")?.classList.contains("mobile-avatar")).toBe(true);
     expect([...host.querySelectorAll(".mobile-dock button")].map(b => b.textContent)).toEqual(["Photos", "Albums", "Search"]);
     await click('.mobile-dock button:nth-child(2)');
     const albums = host.querySelector<HTMLElement>(".mobile-page")!;
+    const toolbar = ".mobile-album-toolbar";
+    expect(albums.querySelector(toolbar + " input")).toBeNull();
+    await click(toolbar + " button");
+    expect(albums.querySelector(toolbar + " input[type=search]")).not.toBeNull();
+    await click(toolbar + " button");
+    expect(albums.querySelectorAll(toolbar + " button")).toHaveLength(2);
     albums.scrollTop = 240;
     await click('.mobile-dock button:nth-child(2)');
     expect(albums.scrollTop).toBe(0);
@@ -347,7 +394,7 @@ it("opens Drive and account switching alongside the Android gallery tabs", async
     await click('.mobile-album-links button[data-route="drive"]');
     expect(host.querySelector("h1")?.textContent).toContain("Drive");
     await click('.mobile-avatar');
-    expect(host.querySelector("summary")?.textContent).toBe("fixture@example.test");
+    expect(host.querySelector(".mobile-active-account p")?.textContent).toBe("fixture@example.test");
     expect(host.querySelector(".mobile-account-options")?.textContent).toContain("Second account");
     await click('footer button[title]');
     expect(add).toHaveBeenCalledOnce();
@@ -381,5 +428,33 @@ it("adds only selected new photos from an album's actions sheet", async () => {
     await click(".mobile-add-photos .mobile-scroller button");
     await click(".mobile-add-photos .mobile-primary");
     expect(call).toHaveBeenCalledWith("addPhotosToAlbum", {albumUid:"album", uids:["new"]});
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("deletes a selected trash item without refreshing the library or reloading trash", async () => {
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  const refresh = vi.fn();
+  const call = vi.fn(async (method: string, params: any) => {
+    if (method === "loadVisualIndex") return "[]";
+    if (method === "listTrashed") return ["one", "two"].map(uid => ({ uid, tags: [], captureTime: 1 }));
+    if (method === "deletePhotosForever") return params.uids.map((uid: string) => ({ uid, ok: true }));
+    return [];
+  });
+  const click = async (selector: string) => act(async () => host.querySelector<HTMLButtonElement>(selector)!.click());
+  try {
+    await act(async () => root.render(<LangProvider><MobileLibrary initialRoute="trash" items={[]}
+      loading={false} runtime={{call} as unknown as MobileRuntime} email="fixture@example.test"
+      onRefresh={refresh} onLock={()=>{}} onSignOut={()=>{}} onProtectionChanged={()=>{}} /></LangProvider>));
+    await click(".mobile-trash-grid button");
+    await click(".mobile-tools button:nth-child(2)");
+    await click(".mobile-confirm");
+    expect(call.mock.calls.some(([name]) => name === "deletePhotosForever")).toBe(false);
+    await click(".mobile-tools button:nth-child(2)");
+    await click(".mobile-confirm button[type=submit]");
+    expect(host.querySelector(".mobile-trash-grid")?.textContent).toBe("two");
+    expect(host.querySelector(".mobile-confirm")).toBeNull();
+    expect(call.mock.calls.filter(([name]) => name === "listTrashed")).toHaveLength(1);
+    expect(refresh).not.toHaveBeenCalled();
   } finally { await act(async () => root.unmount()); host.remove(); }
 });

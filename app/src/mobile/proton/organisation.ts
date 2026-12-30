@@ -180,14 +180,15 @@ export function createMobileOrganisation(
         case "deletePhotosForever":
         case "emptyTrash": {
           const requested = ids(params.uids),
-            present = new Set<string>();
+            needed = new Set(requested), present = new Set<string>();
           for await (const nodeUid of withStallGuard<string>(
             client.iterateTrashedNodeUids(signal),
             SDK_STALL_MS,
             "trash before deletion",
           )) {
             signal.throwIfAborted();
-            present.add(nodeUid);
+            if (needed.has(nodeUid)) present.add(nodeUid);
+            if (present.size === needed.size) break;
           }
           const remaining = requested.filter((nodeUid) => present.has(nodeUid));
           const deleted = remaining.length

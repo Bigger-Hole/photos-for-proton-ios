@@ -1,3 +1,5 @@
+import { MobileSheet } from "./MobileSheet";
+import { CloseIcon, GearIcon, PersonAddIcon, ShareIcon } from "../components/icons";
 import { useEffect, useState } from "react";
 import type { SharingInfo } from "../../../sidecar/proton/sharing";
 import { useT } from "../lib/i18n";
@@ -12,6 +14,14 @@ export function MobileSharing({
   onClose: () => void;
 }) {
   const t = useT();
+  const [panel, setPanel] = useState<"link" | "invite" | "access" | null>(null);
+  const [copied, setCopied] = useState(false);
+  function toggle(next: NonNullable<typeof panel>) {
+    setPanel(panel === next ? null : next);
+    setStopping(false);
+    setCopied(false);
+    setError(false);
+  }
   const [info, setInfo] = useState<SharingInfo | null>(null),
     [error, setError] = useState(false),
     [busy, setBusy] = useState(false),
@@ -43,6 +53,8 @@ export function MobileSharing({
     setError(false);
     try {
       setInfo((await runtime.call(method, { uid, ...params })) as SharingInfo);
+      setCopied(false);
+      if (method === "invitePeople") setPanel("access");
       setEmail("");
       setPassword("");
       setPasswordAction("keep");
@@ -58,20 +70,36 @@ export function MobileSharing({
     }
   }
   return (
-    <div className="mobile-dialog-backdrop">
+    <MobileSheet dismiss={() => onClose()}>
       <section
         className="mobile-dialog mobile-share-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={t("mobile.share")}
       >
-        <h2>{t("mobile.share")}</h2>
+        <div className="mobile-share-heading">
+          <h2>{t("mobile.share")}</h2>
+          <button aria-label={t("common.close")} onClick={onClose}><CloseIcon size={20}/></button>
+        </div>
         {!info && !error && <p>{t("common.loading")}</p>}
         {info && (
           <>
-            {info.supportsPublicLink && (
+            <div className="mobile-share-actions">
+              {info.canShare && <button disabled={busy} aria-expanded={panel === "invite"} onClick={() => toggle("invite")}>
+                <PersonAddIcon size={24}/>Invite people
+              </button>}
+              {info.supportsPublicLink && (info.canShare || info.publicLink) && (
+                <button disabled={busy} aria-expanded={panel === "link"} onClick={() => toggle("link")}>
+                  <ShareIcon size={24}/>{t("mobile.publicLink")}
+                </button>
+              )}
+              <button disabled={busy} aria-expanded={panel === "access"} onClick={() => toggle("access")}>
+                <GearIcon size={24}/>Manage access ({info.people.length})
+              </button>
+            </div>
+            {panel === "link" && info.supportsPublicLink && (
               <section>
-                <h3>{t("mobile.publicLink")}</h3>
+
                 {info.publicLink ? (
                   <>
                     <input
@@ -85,10 +113,11 @@ export function MobileSharing({
                       onClick={() =>
                         void runtime
                           .call("copyText", { value: info.publicLink!.url })
-                          .catch(() => setError(true))
+                          .then(() => { setCopied(true); setError(false); })
+                          .catch(() => { setCopied(false); setError(true); })
                       }
                     >
-                      {t("mobile.copyLink")}
+                      {copied ? "Link copied" : t("mobile.copyLink")}
                     </button>
                     {info.canShare && (
                       <button
@@ -216,7 +245,7 @@ export function MobileSharing({
                 )}
               </section>
             )}
-            <section>
+            {panel === "access" && <section>
               <h3>{t("mobile.peopleWithAccess")}</h3>
               {info.people.map((person) => (
                 <div className="mobile-node" key={person.email}>
@@ -266,8 +295,8 @@ export function MobileSharing({
                   )}
                 </div>
               ))}
-            </section>
-            {info.canShare && (
+            </section>}
+            {panel === "invite" && info.canShare && (
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -311,7 +340,7 @@ export function MobileSharing({
                 </button>
               </form>
             )}
-            {info.canSetEditorsCanShare && (
+            {panel === "access" && info.canSetEditorsCanShare && (
               <label>
                 <input
                   type="checkbox"
@@ -324,7 +353,7 @@ export function MobileSharing({
                 {t("mobile.editorsCanShare")}
               </label>
             )}
-            {info.canShare && info.isShared && (
+            {panel === "access" && info.canShare && info.isShared && (
               <button
                 disabled={busy}
                 onClick={() =>
@@ -343,8 +372,8 @@ export function MobileSharing({
             {t("mobile.operationError")}
           </p>
         )}
-        <button onClick={onClose}>{t("common.close")}</button>
+
       </section>
-    </div>
+    </MobileSheet>
   );
 }

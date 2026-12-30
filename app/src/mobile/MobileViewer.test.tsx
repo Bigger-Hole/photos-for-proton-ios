@@ -10,6 +10,7 @@ vi.mock("@tauri-apps/api/event",()=>({listen:async()=>()=>{},emit:async()=>{}}))
 it("groups details with actions, omits unavailable editing, marks offline and renames from the title with cancel/failure handling",async()=>{
  const changed=vi.fn();let fail=false;
  const runtime={call:vi.fn(async(method:string,p:Record<string,unknown>={})=>{
+  if(method==="recognizeText")return {text:"Hello world",lines:[{text:"Hello world",box:[0,0,1,1]}]};
   if(method==="getOriginal")return {url:"data:image/png;base64,AA==",size:1024**2,mime:"image/jpeg",name:"Before.jpg",handle:"private"};
   if(method==="renamePhoto"){if(fail)throw Error("Name exists");return {uid:"photo",name:p.name};}
   if(method==="getPhotoDetails")return {uid:"photo",name:"Before.jpg",mediaType:"image/jpeg",size:1024**2,captureTime:1};
@@ -23,7 +24,13 @@ it("groups details with actions, omits unavailable editing, marks offline and re
   const header=host.querySelector(".mobile-viewer-bar")!;expect(host.querySelector(".mobile-viewer-actions .mobile-photo-info")?.getAttribute("aria-label")).toBe("Details");
   await act(async()=>header.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
   expect(host.querySelector(".mobile-viewer-more")?.textContent).toContain("Text in photo");
-  await act(async()=>header.querySelector<HTMLButtonElement>('[aria-label="More"]')!.click());
+  await act(async()=>[...host.querySelectorAll<HTMLButtonElement>(".mobile-viewer-more button")].find(b=>b.textContent==="Text in photo")!.click());
+  const menu=host.querySelector(".mobile-text-menu")!;
+  expect(host.querySelector(".mobile-dialog")).toBeNull();
+  await act(async()=>menu.querySelector<HTMLButtonElement>("button")!.click());
+  expect(runtime.call).toHaveBeenCalledWith("copyText",{value:"Hello world"});
+  await act(async()=>menu.querySelector<HTMLButtonElement>("button:last-child")!.click());
+  expect(host.querySelector(".mobile-text-menu")).toBeNull();
   expect(host.querySelector(".mobile-viewer-actions")?.textContent).not.toContain("Edit");expect(host.querySelector('.mobile-viewer-offline[aria-label="Available offline"]')).not.toBeNull();
   await act(async()=>title().click());await act(async()=>host.querySelector<HTMLButtonElement>('form button[type="button"]')!.click());expect(vi.mocked(runtime.call).mock.calls.filter(call=>call[0]==="renamePhoto")).toHaveLength(0);
   await act(async()=>title().click());const input=host.querySelector<HTMLInputElement>('form input')!;
@@ -153,6 +160,80 @@ it("reopens the verified video if playback fails while the download is still run
     expect(verified.getAttribute("src")).toBe(url);
     expect(call.mock.calls.filter(([method]) => method === "getOriginal")).toHaveLength(1);
   } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it("keeps the grid preview visible until the original image loads", async () => {
+  const runtime = { call: vi.fn(async () => ({ url: "blob:original", name: "a.jpg", mime: "image/jpeg" })) } as unknown as MobileRuntime;
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  try {
+    await act(async () => root.render(<LangProvider><MobileViewer item={{ uid: "a", captureTime: 1, tags: [] }}
+      previewUrl="blob:preview" runtime={runtime} onClose={() => {}}/></LangProvider>));
+    expect(host.querySelector(".mobile-viewer-preview")?.getAttribute("src")).toBe("blob:preview");
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 120)); });
+    await act(async () => { host.querySelector(".mobile-image-frame img")!.dispatchEvent(new Event("load")); });
+    expect(host.querySelector(".mobile-viewer-preview")).toBeNull();
+  } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+it("selects a word on a letterboxed photo and adjusts the selection across lines without a sheet", async () => {
+  const runtime = {call: vi.fn(async (method: string) => {
+    if (method === "getOriginal") return {url: "fixture", name: "Title.jpg", mime: "image/jpeg", size: 1, handle: "photo"};
+    if (method === "recognizeText") return {text: "First\nSecond", lines: [
+      {text: "First", box: [0, 0, 1, 0.2]},
+      {text: "Second line", box: [0, 0.7, 1, 0.1], words: [
+        {start: 0, end: 6, box: [0, 0.7, 0.6, 0.1]},
+        {start: 7, end: 11, box: [0.7, 0.7, 0.3, 0.1]},
+      ]},
+    ]};
+  })} as unknown as MobileRuntime;
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  vi.useFakeTimers();
+  try {
+    await act(async () => root.render(
+      <LangProvider><MobileViewer item={{uid: "photo", captureTime: 1, tags: []}}
+        runtime={runtime} onClose={() => {}} /></LangProvider>
+    ));
+    const frame = host.querySelector<HTMLDivElement>(".mobile-image-frame")!;
+    const image = frame.querySelector("img")!;
+    Object.defineProperties(image, {naturalWidth: {value: 200}, naturalHeight: {value: 100}});
+    image.getBoundingClientRect = () => new DOMRect(0, 0, 200, 400);
+    const press = (type: string) => frame.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, pointerId: 1, clientX: 100, clientY: 225,
+    }));
+    await act(async () => {
+      press("pointerdown");
+      await vi.advanceTimersByTimeAsync(460);
+    });
+    expect(host.querySelector(".mobile-text-menu")).not.toBeNull();
+    await act(async () => {
+      press("pointerup");
+    });
+    expect(host.querySelector(".mobile-dialog")).toBeNull();
+    const menu = host.querySelector(".mobile-text-menu")!;
+    const copy = () => act(async () => menu.querySelector<HTMLButtonElement>("button")!.click());
+    expect(host.querySelectorAll(".mobile-photo-text i")).toHaveLength(1);
+    await copy();
+    expect(runtime.call).toHaveBeenCalledWith("copyText", {value: "Second"});
+    const handle = host.querySelector<HTMLDivElement>('.mobile-text-handle[data-start="true"] > div')!;
+    handle.parentElement!.parentElement!.getBoundingClientRect = () => new DOMRect(0, 150, 200, 100);
+    handle.setPointerCapture = vi.fn();
+    await act(async () => {
+      for (const [type, y] of [["pointerdown", 220], ["pointermove", 155]] as const)
+        handle.dispatchEvent(new PointerEvent(type, {bubbles: true, pointerId: 2, clientX: 2, clientY: y}));
+    });
+    await copy();
+    expect(runtime.call).toHaveBeenCalledWith("copyText", {value: "First\nSecond"});
+    await act(async () => menu.querySelectorAll("button")[1].click());
+    await copy();
+    expect(runtime.call).toHaveBeenCalledWith("copyText", {value: "First\nSecond line"});
+  } finally {
+    vi.useRealTimers();
     await act(async () => root.unmount());
     host.remove();
   }

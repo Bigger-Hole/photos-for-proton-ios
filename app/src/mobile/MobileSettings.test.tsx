@@ -1,3 +1,4 @@
+import { version } from "../../src-tauri/tauri.ios.conf.json";
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -31,6 +32,7 @@ it("filters settings, remembers local layout choices and keeps Drive accessible"
         </LangProvider>,
       ),
     );
+    expect(host.querySelector(".mobile-version")?.textContent).toContain("Version " + version);
     const search = host.querySelector<HTMLInputElement>(
       'input[type="search"]',
     )!;

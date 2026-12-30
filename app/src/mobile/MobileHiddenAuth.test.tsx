@@ -25,9 +25,10 @@ vi.mock("./MobileLibrary", () => ({
 }));
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 it("authenticates Hidden separately while keeping the library mounted and lets cancellation stay there", async () => {
+  let mode = "password";
   const runtime = {
     call: vi.fn(async (method: string) =>
-      method === "hiddenStatus" ? {mode:"biometric",configured:true} : method === "lockStatus"
+      method === "hiddenStatus" ? {mode,configured:true} : method === "lockStatus"
         ? {
             hasSession: true,
             needsSetup: false,
@@ -74,8 +75,8 @@ it("authenticates Hidden separately while keeping the library mounted and lets c
     expect(host.querySelector('[aria-label="Unlock Hidden"]')).toBeNull();
     expect(runtime.call).not.toHaveBeenCalledWith("restoreSession", {hidden:true});
     expect(runtime.call).not.toHaveBeenCalledWith("lock");
+    mode = "biometric";
     await act(async () => host.querySelector<HTMLButtonElement>(".mobile-header button")!.click());
-    await act(async () => host.querySelector<HTMLFormElement>('[aria-label="Unlock Hidden"]')!.dispatchEvent(new Event("submit", {bubbles:true,cancelable:true})));
     expect(runtime.call).toHaveBeenCalledWith("authenticateHidden", {password:""});
     expect(host.querySelector('[aria-label="Unlock Hidden"]')).toBeNull();
     expect(host.querySelector(".mobile-header")).not.toBeNull();

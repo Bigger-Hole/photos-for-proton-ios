@@ -15,6 +15,7 @@ export function MobileGrid({
   offline,
   names,
   onActions,
+  previewRef,
   preferCachedPreviews = false,
 }: {
   grouping?: "day" | "month" | "year";
@@ -26,6 +27,7 @@ export function MobileGrid({
   offline?: ReadonlySet<string>;
   names?: ReadonlyMap<string, string>;
   onActions?: (index: number) => void;
+  previewRef?: { current: ReadonlyMap<string, string> };
   preferCachedPreviews?: boolean;
 }) {
   const t = useT(), tn = useTn();
@@ -41,6 +43,11 @@ export function MobileGrid({
   const scroller = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState({ width: 350, height: 700, top: 0 });
   const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
+  useLayoutEffect(() => {
+    if (!previewRef) return;
+    previewRef.current = thumbs;
+    return () => { previewRef.current = new Map(); };
+  }, [previewRef, thumbs]);
   const cache = useRef(new Map<string, string>());
   useEffect(() => {
     const element = scroller.current!;
@@ -127,12 +134,10 @@ export function MobileGrid({
       }
     runtime.releaseThumbnails(released);
     setThumbs(new Map(cache.current));
-    const missing = visible
-      .filter((i) => !cache.current.has(i.uid))
-      .map((i) => i.uid);
-    void (async () => {
-      // Paint all visible saved previews before waiting for network revision checks.
-      for (let offset=0;!names && offset<missing.length && !abort.signal.aborted;offset+=8) {
+    async function readSaved(uids: string[]) {
+      if (names) return;
+      const missing = uids.filter(uid => !cache.current.has(uid));
+      for (let offset = 0; offset < missing.length && !abort.signal.aborted; offset += 8) {
         try {
           const saved = await runtime.call("getCachedThumbnails",{uids:missing.slice(offset,offset+8)},abort.signal) as {uid:string;dataUrl:string}[];
           if (abort.signal.aborted) {runtime.releaseThumbnails(saved.map(row=>row.dataUrl));return;}
@@ -140,30 +145,37 @@ export function MobileGrid({
           setThumbs(new Map(cache.current));
         } catch {if(abort.signal.aborted)return;}
       }
-      const verify = visible.map(item => item.uid).filter(uid => !preferCachedPreviews || !cache.current.has(uid));
-      for (
-        let offset = 0;
-        offset < verify.length && !abort.signal.aborted;
-        offset += 8
-      ) {
-        try {
-          const result = (await runtime.call(
-            names ? "driveThumbnails" : "getThumbnails",
-            { uids: verify.slice(offset, offset + 8) },
-            abort.signal,
-          )) as { uid: string; dataUrl: string }[];
-          if (abort.signal.aborted) {
-            runtime.releaseThumbnails(result.map((r) => r.dataUrl));
-            return;
-          }
-          for (const row of result) {
-            const old=cache.current.get(row.uid);if(old && old!==row.dataUrl)runtime.releaseThumbnails([old]);
-            cache.current.set(row.uid,row.dataUrl);
-          }
-          setThumbs(new Map(cache.current));
-        } catch {
-          if (abort.signal.aborted) return;
+    }
+    async function verifyBatch(uids: string[]) {
+      const verify = uids.filter(uid => !preferCachedPreviews || !cache.current.has(uid));
+      if (!verify.length || abort.signal.aborted) return;
+      try {
+        const result = (await runtime.call(
+          names ? "driveThumbnails" : "getThumbnails",
+          { uids: verify },
+          abort.signal,
+        )) as { uid: string; dataUrl: string }[];
+        if (abort.signal.aborted) {
+          runtime.releaseThumbnails(result.map((r) => r.dataUrl));
+          return;
         }
+        for (const row of result) {
+          const old=cache.current.get(row.uid);if(old && old!==row.dataUrl)runtime.releaseThumbnails([old]);
+          cache.current.set(row.uid,row.dataUrl);
+        }
+        setThumbs(new Map(cache.current));
+      } catch {
+        if (abort.signal.aborted) return;
+      }
+    }
+    void (async () => {
+      // Start the first network batch while reading the remaining saved tiles.
+      const uids = visible.map(item => item.uid);
+      const first = uids.slice(0, 8);
+      await readSaved(first);
+      await Promise.all([verifyBatch(first), readSaved(uids.slice(8))]);
+      for (let offset = 8; offset < uids.length && !abort.signal.aborted; offset += 8) {
+        await verifyBatch(uids.slice(offset, offset + 8));
       }
     })();
     return () => abort.abort();

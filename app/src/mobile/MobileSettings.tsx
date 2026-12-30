@@ -28,6 +28,8 @@ import {
   saveMobilePreferences,
   mobileSyncedValues,
 } from "./preferences";
+import { version } from "../../src-tauri/tauri.ios.conf.json";
+
 export function MobileSettings({
   runtime,
   email,
@@ -334,7 +336,7 @@ export function MobileSettings({
       title: "Library",
       icon: TuneIcon,
       keywords: "",
-      routes: ["people", "labels", "map", "calendar"],
+      routes: ["labels", "map", "calendar"],
       content: null,
     },
     {
@@ -360,6 +362,7 @@ export function MobileSettings({
   });
   return (
     <div className="mobile-page mobile-settings">
+      <small className="mobile-version">Photos for Proton · Version {version}</small>
       <div className="mobile-settings-search">
         <SearchIcon size={20} />
         <input

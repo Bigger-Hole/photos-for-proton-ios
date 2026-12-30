@@ -352,6 +352,15 @@ export function createNativeMobileAdapters(
     http,
     store,
     media,
+    async pickLocation(latitude: unknown, longitude: unknown) {
+      return object(await request({ action: "pick_location", latitude, longitude }));
+    },
+    async loadVisualIndex(id: string) {
+      return object(await request({ action: "vision_load", id })).value;
+    },
+    async saveVisualIndex(id: string, value: string) {
+      await request({ action: "vision_save", id, value });
+    },
     async analysePreview(data: string, id: string) {
       return object(await request({ action: "vision_preview", data, id }));
     },
@@ -369,9 +378,6 @@ export function createNativeMobileAdapters(
     },
     async trimVideo(id: string, start: number, end: number, flag = false, videoEffects?: unknown) {
       return object(await request({ action: "video_trim", id, start, end, flag, videoEffects }));
-    },
-    async detectFaces(rgb: string) {
-      return object(await request({ action: "vision_faces", data: rgb })).hits;
     },
     async recognizeText(handle: string) {
       return request({ action: "vision_text", id: handle });

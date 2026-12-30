@@ -8,7 +8,7 @@ public final class ProtectedRecordsStore {
     private let root: URL
     private let account: () throws -> String
     private let keyItems: (String) -> SecureItems
-    private static let purposes: Set<String> = Set(["account-bootstrap", "labels", "hidden", "album-order", "settings-sync", "sync-state", "offline-index", "preview-cache", "timeline-cache"]).union(Set((0..<32).map { "preview-cache-\($0)" }))
+    private static let purposes: Set<String> = Set(["vision-index", "vision-faces", "account-bootstrap", "labels", "hidden", "album-order", "settings-sync", "sync-state", "offline-index", "preview-cache", "timeline-cache"]).union(Set((0..<32).map { "preview-cache-\($0)" }))
     private static let limit = 8 * 1024 * 1024
     public init(root: URL, account: @escaping () throws -> String, keyItems: @escaping (String) -> SecureItems = { KeychainItems(service: "eu.akoos.photos.ios.records.v1." + $0) }) {
         self.root = root; self.account = account; self.keyItems = keyItems
@@ -44,6 +44,28 @@ public final class ProtectedRecordsStore {
         guard let value = String(data: plain, encoding: .utf8) else { throw MobileCoreError.invalidSession }
         return value
     }
+    // Discard retired biometric records on each account's first unlock after upgrade.
+    public func loadVisualIndex() throws -> String {
+        let (url, id, _) = try location("vision-faces")
+        if FileManager.default.fileExists(atPath: url.path) {
+            try FileManager.default.removeItem(at: url)
+            try keyItems(id).clear()
+        }
+        var rows = try read(name: "vision-index") ?? "[]"
+        if rows.contains("\"people\""),
+           var entries = try JSONSerialization.jsonObject(with: Data(rows.utf8)) as? [[Any]] {
+            for i in entries.indices where entries[i].count == 2 {
+                if var fields = entries[i][1] as? [String: Any] {
+                    fields.removeValue(forKey: "people")
+                    entries[i][1] = fields
+                }
+            }
+            rows = String(decoding: try JSONSerialization.data(withJSONObject: entries), as: UTF8.self)
+            try write(name: "vision-index", value: rows)
+        }
+        return rows
+    }
+
     public func write(name: String, value: String) throws {
         let (url, id, aad) = try location(name)
         let bytes = Data(value.utf8)

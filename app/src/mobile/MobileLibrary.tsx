@@ -1,3 +1,4 @@
+import { MobileSheet } from "./MobileSheet";
 import {
   orderPhotos,
   forSave,
@@ -8,7 +9,7 @@ import {
 } from "../lib/albumView";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLang, useT, useTn } from "../lib/i18n";
-import { PencilIcon, ShareIcon, VisibilityIcon, VisibilityOffIcon, PlayArrowIcon, CloseIcon, MoreHorizIcon, FitScreenIcon, CollectionsIcon, CheckIcon, LibraryAddIcon, LibraryRemoveIcon, LabelIcon, LockIcon, ArrowUpIcon, ArrowDownIcon, OfflinePinIcon, TrashIcon, ImageIcon, ArrowBackIcon, HeartIcon, FolderIcon } from "../components/icons";
+import { PhotoCameraIcon, MotionPhotoIcon, FaceIcon, FilterFramesIcon, PanoramaIcon, RawIcon, SearchIcon, PencilIcon, ShareIcon, VisibilityIcon, VisibilityOffIcon, PlayArrowIcon, CloseIcon, MoreHorizIcon, FitScreenIcon, CollectionsIcon, CheckIcon, LibraryAddIcon, LibraryRemoveIcon, LabelIcon, LockIcon, ArrowUpIcon, ArrowDownIcon, OfflinePinIcon, TrashIcon, ImageIcon, ArrowBackIcon, HeartIcon, FolderIcon } from "../components/icons";
 import type { AlbumSummary } from "../../../sidecar/proton/albums";
 import type { Invitation } from "../../../sidecar/proton/sharing";
 import type { ProtectionStatus, TimelineItem } from "./contracts";
@@ -16,7 +17,7 @@ import type { MobileRuntime } from "./runtime";
 import type { MobileNodeDetails } from "./proton/organisation";
 import { MobileCover } from "./MobileCover";
 import { MobileGrid } from "./MobileGrid";
-import { matchesVisual, ScanControls, useMobileDiscovery, type PhotoGroup } from "./MobileDiscovery";
+import { matchesVisual, ScanControls, VisualSuggestions, useMobileDiscovery, type PhotoGroup } from "./MobileDiscovery";
 import { MobileSlideshow } from "./MobileSlideshow";
 import { MobileFixDates } from "./MobileFixDates";
 import { MobileViewer } from "./MobileViewer";
@@ -104,6 +105,7 @@ export function MobileLibrary({
     mode: AlbumPhotoOrder | null;
     order: string[];
   }>({ mode: null, order: [] });
+  const [albumSearch, setAlbumSearch] = useState(false);
   const [albumSort, setAlbumSort] = useState<AlbumSort>("activity");
   const [revision, setRevision] = useState(0),
     [reading, setReading] = useState(false),
@@ -127,6 +129,7 @@ export function MobileLibrary({
   const driveNames = useMemo(() => new Map(drive.items.map(node => [node.uid, node.name])), [drive.items]);
   const [importing, setImporting] = useState(false);
   const [collage, setCollage] = useState<string[] | null>(null);
+  const gridPreviews = useRef<ReadonlyMap<string, string>>(new Map());
   const [viewerUid, setViewer] = useState<string | null>(null),
     [selecting, setSelecting] = useState(false),
     [selected, setSelected] = useState(new Set<string>());
@@ -224,15 +227,12 @@ export function MobileLibrary({
   const searchMatches = useMemo(() => {
     const includes = (name: string) => name.toLocaleLowerCase().includes(searchText);
     const labels = searching ? searchCatalog.labels.filter(label => includes(label.name)) : [];
-    const people = searching ? discovery.groups.people.filter(person => includes(person.title)) : [];
     return {
       labels,
-      people,
       albums: searching ? searchCatalog.albums.filter(album => includes(album.name)) : [],
       labelKeys: new Set(labels.flatMap(label => label.keys)),
-      personUids: new Set(people.flatMap(person => person.uids)),
     };
-  }, [discovery.groups.people, searchCatalog, searching, searchText]);
+  }, [searchCatalog, searching, searchText]);
   const offlineUpdated = useCallback(() => {
     setRevision((value) => value + 1);
   }, []);
@@ -263,10 +263,10 @@ export function MobileLibrary({
     };
   }, []);
   useEffect(() => {
+    setAlbumSearch(false);
     setQuery("");
     setKind("all");
     setDay("");
-    setOldest(false);
   }, [route, driveUid]);
 
   const navigate = useCallback(
@@ -427,9 +427,12 @@ export function MobileLibrary({
   }, [runtime, route, album, revision, t, withMe]);
   const gridSource = inDrive ? driveMedia :
     route === "albums" || route === "hidden" || route === "offline" ? rows : items;
-  const sortedGrid = useMemo(() => album ? gridSource : [...gridSource].sort((a, b) =>
-    oldest ? a.captureTime - b.captureTime : b.captureTime - a.captureTime,
-  ), [album, gridSource, oldest]);
+  const sortedGrid = useMemo(() => album ? gridSource :
+    orderPhotos(gridSource, oldest ? "oldest" : "newest"), [album, gridSource, oldest]);
+  const driveFolders = useMemo(() => drive.items.filter(node => node.folder).sort((a,b) => {
+    const delta = (a.captureTime ?? 0) - (b.captureTime ?? 0);
+    return (oldest ? delta : -delta) || a.name.localeCompare(b.name);
+  }), [drive.items, oldest]);
   const visible = useMemo(() => {
     let source = sortedGrid;
     if (route === "labels" && labelName) {
@@ -454,8 +457,7 @@ export function MobileLibrary({
         const name = inDrive ? driveNames.get(item.uid) : metadata.byUid.get(item.uid)?.name;
         if (name?.toLocaleLowerCase().includes(text)) return true;
         if (route !== "library") return false;
-        return searchMatches.personUids.has(item.uid) ||
-          searchMatches.labelKeys.has(item.uid.slice(item.uid.lastIndexOf("~") + 1)) ||
+        return searchMatches.labelKeys.has(item.uid.slice(item.uid.lastIndexOf("~") + 1)) ||
           matchesVisual(text, discovery.findings.get(item.uid)?.terms ?? []);
       });
     }
@@ -540,6 +542,12 @@ export function MobileLibrary({
         );
         if (failed.length)
           setError(t("mobile.partialFailure", { count: failed.length }));
+      }
+      if (method === "deletePhotosForever" && Array.isArray(result)) {
+        const removed = new Set((result as Result[]).filter(row => row.ok || row.already).map(row => row.uid));
+        setNodes(previous => previous.filter(node => !removed.has(node.uid)));
+        setSelected(previous => new Set([...previous].filter(uid => !removed.has(uid))));
+        return;
       }
       if (method !== "setAlbumOrder") {
         setSelected(new Set());
@@ -719,7 +727,7 @@ export function MobileLibrary({
     else if (inDrive && drivePath.length) {
       setDrivePath(path => path.slice(0, -1));
     } else {
-      navigate(["albums", "drive", "collection", "map", "offline", "hidden", "people", "shared"].includes(route) ? "albums" : "library");
+      navigate(["albums", "drive", "collection", "map", "offline", "hidden", "shared"].includes(route) ? "albums" : "library");
     }
   }
   const groupControls = <div className="mobile-group-controls">
@@ -731,13 +739,13 @@ export function MobileLibrary({
     const existing = new Set(rows.map(item => item.uid));
     return items.filter(item => !existing.has(item.uid));
   }, [pickerOpen, album, rows, items]);
-  const slideshowButton = !searchFrom && !selecting && ["library", "albums", "favorites", "collection", "people", "labels"].includes(route) &&
+  const slideshowButton = !searchFrom && !selecting && ["library", "albums", "favorites", "collection", "labels"].includes(route) &&
               visible.filter(item => !item.tags.includes(2)).length > 1 &&
               <button onClick={() => setSlideshow(visible.filter(item => !item.tags.includes(2)))}>{album && <PlayArrowIcon size={21}/>}Slideshow</button>;
   const searchInput = <input
     type="search" autoFocus
-    aria-label={route === "library" ? "Search photos, albums, people and labels" : t("mobile.searchFilenames")}
-    placeholder={route === "library" ? "Search photos, albums, people and labels" : t("mobile.searchFilenames")}
+    aria-label={route === "library" ? "Search photos, albums and labels" : t("mobile.searchFilenames")}
+    placeholder={route === "library" ? "Search photos, albums and labels" : t("mobile.searchFilenames")}
     value={query} onChange={event => setQuery(event.target.value)}
   />;
   const matches = searching && (
@@ -749,9 +757,6 @@ export function MobileLibrary({
           <small>{tn("common.photoCount", match.photoCount)}</small>
         </button>)}
         {searchMatches.labels.map(match => <button key={match.name} onClick={() => { navigate("labels"); setLabelName(match.name); }}>Label · {match.name}</button>)}
-        {searchMatches.people.map(match => <button key={match.title} onClick={() => { navigate("people"); setMemory(match); }}>
-          <MobileCover runtime={runtime} uid={match.uids[0]}/>{match.title}
-        </button>)}
       </div>
     </div>
   );
@@ -782,6 +787,9 @@ export function MobileLibrary({
             <button aria-label={t("common.back")} onClick={back}><ArrowBackIcon size={22}/></button>
           )}
           {searchFrom && !selecting ? searchInput : <>
+          <button className="mobile-avatar" aria-label={t("mobile.menu")} title={email} onClick={() => setMenu(true)}>
+            {email.slice(0, 1).toUpperCase()}
+          </button>
           <div>
             <h1>{route === "library" ? t("nav.photos") : title}</h1>
             {gridPage && <p>{tn("common.photoCount", visible.length)}</p>}
@@ -803,9 +811,6 @@ export function MobileLibrary({
               {t(selecting ? "common.cancel" : "mobile.select")}
             </button>
           )}
-          <button className="mobile-avatar" aria-label={t("mobile.menu")} title={email} onClick={() => setMenu(true)}>
-            {email.slice(0, 1).toUpperCase()}
-          </button>
           </>}
           {gridPage && !selecting && <button aria-label="More actions" aria-expanded={showTools} onClick={()=>setShowTools(!showTools)}><MoreHorizIcon size={22}/></button>}
         </header>
@@ -851,7 +856,7 @@ export function MobileLibrary({
           </p>
         )}
         {album && addingPhotos && (
-          <div className="mobile-dialog-backdrop">
+          <MobileSheet dismiss={() => !busy && setAddingPhotos(null)}>
             <section className="mobile-dialog mobile-add-photos" role="dialog" aria-modal="true" aria-label="Add photos"
               onKeyDown={event => { if (event.key === "Escape" && !busy) setAddingPhotos(null); }}>
               <h2>Add photos</h2>
@@ -872,12 +877,11 @@ export function MobileLibrary({
                   perform("addPhotosToAlbum", {albumUid: album.uid, uids: [...addingPhotos]});
                   setAddingPhotos(null);
                 }}>Add photos ({addingPhotos.size})</button>
-              <button autoFocus disabled={busy} onClick={() => setAddingPhotos(null)}>{t("common.cancel")}</button>
             </section>
-          </div>
+          </MobileSheet>
         )}
         {album && showTools && (
-          <div className="mobile-dialog-backdrop" onClick={()=>setShowTools(false)}>
+          <MobileSheet dismiss={() => setShowTools(false)}>
           <section className="mobile-dialog mobile-album-actions" role="dialog" aria-modal="true" aria-label="More actions"
             onClick={event=>event.stopPropagation()} onKeyDown={event=>{if(event.key==="Escape")setShowTools(false);}}>
             <h2 tabIndex={-1} ref={node => { if (node && !node.parentElement?.contains(document.activeElement)) node.focus({preventScroll:true}); }}>More actions</h2>
@@ -948,14 +952,16 @@ export function MobileLibrary({
             </button>
             {slideshowButton}
             <button onClick={deleteAlbum}><TrashIcon size={20}/>{t("albums.delete")}</button>
-            <button onClick={()=>setShowTools(false)}><CloseIcon size={20}/>{t("common.cancel")}</button>
             </div>
-          </section></div>
+          </section></MobileSheet>
         )}
         {gridPage && (
           <>
+            {searchFrom && !selecting && <>
+              {(!query || discovery.running) && <ScanControls discovery={discovery} kind="visual" offline={offlineMode} />}
+              {!discovery.running && <VisualSuggestions findings={discovery.findings} query={query} onSelect={setQuery} />}
+            </>}
             <div hidden={!showTools && !album && !inDrive}>
-            {searchFrom && <ScanControls discovery={discovery} kind="visual" offline={offlineMode} />}
             <MobilePhotoTools
               key={searchFrom ? "search" : route}
               extra={!album && slideshowButton}
@@ -1012,13 +1018,15 @@ export function MobileLibrary({
             </div>
             {(page === "library" || searchFrom) && (
               <div className="mobile-category-rail">
-                {["tag:0", "tag:1", "video", "photo", "tag:3", "tag:4", "tag:5", "tag:6", "tag:7", "tag:8", "tag:9"].map(value =>
-                  <button key={value} aria-pressed={kind === value} onClick={() => setKind(kind === value ? "all" : value)}>
-                    {value === "tag:0" ? <><HeartIcon size={15}/>{t("library.favorites")}</> :
-                      value === "tag:1" ? <><FitScreenIcon size={15}/>{t("mobile.category.1")}</> :
-                      value === "photo" ? t("nav.photos") :
-                      value === "video" ? <>▷ {t("mobile.videosOnly")}</> : t(`mobile.category.${value.slice(4)}`)}
-                  </button>)}
+                {["tag:0", "tag:1", "video", "photo", "tag:3", "tag:4", "tag:5", "tag:6", "tag:7", "tag:8", "tag:9"].map((value, index) => {
+                  const Icon = [HeartIcon, FitScreenIcon, PlayArrowIcon, ImageIcon, PhotoCameraIcon, MotionPhotoIcon,
+                    FaceIcon, FilterFramesIcon, CollectionsIcon, PanoramaIcon, RawIcon][index];
+                  return <button key={value} aria-pressed={kind === value} onClick={() => setKind(kind === value ? "all" : value)}>
+                    <Icon size={16}/>
+                    {value === "tag:0" ? t("library.favorites") : value === "photo" ? t("nav.photos") :
+                      value === "video" ? t("mobile.videosOnly") : t(`mobile.category.${value.slice(4)}`)}
+                  </button>;
+                })}
               </div>
             )}
             {searchFrom && metadata.failed && query && <small role="alert">{t("mobile.searchIncomplete")}</small>}
@@ -1205,18 +1213,19 @@ export function MobileLibrary({
                 grouping={inDrive || searchFrom || (album && albumOrdering.mode==="custom") ? undefined : grouping}
                 header={!inDrive ? matches : (
                 <div className="mobile-drive-folders">
-                  {drive.items.filter(node => node.folder).sort((a, b) => a.name.localeCompare(b.name)).map(folder => (
+                  {driveFolders.map(folder => (
                     <button key={folder.uid} onClick={() => setDrivePath([...drivePath, folder])}>
                       <FolderIcon size={20} /> {folder.name}
                     </button>
                   ))}
                 </div>
                 )}
-                key={inDrive ? driveUid ?? "drive-root" : searchFrom ? "search" : "photos"}
+                key={JSON.stringify([driveUid, searchFrom, album?.uid, album ? albumOrdering.mode : oldest])}
                 names={inDrive ? driveNames : undefined}
                 offline={inDrive ? undefined : offlineUids}
                 items={!inDrive && favoriteChanges.size ? visible.map(withFavorite) : visible}
                 runtime={runtime}
+                previewRef={gridPreviews}
                 preferCachedPreviews={!inDrive && preferCachedPreviews}
                 onActions={selecting ? undefined : index => setItemMenuUid(visible[index]?.uid ?? null)}
                 selected={selecting ? selected : undefined}
@@ -1243,14 +1252,26 @@ export function MobileLibrary({
         {route === "albums" && !album && (
           <div className="mobile-page">
             <MobileAlbumLinks driveEnabled={driveEnabled} onNavigate={navigate} />
-            <div className="mobile-tools">
-              <input
-                type="search"
-                aria-label={t("albums.searchHint")}
-                placeholder={t("albums.searchHint")}
-                value={query}
-                onInput={(e) => setQuery(e.currentTarget.value)}
-              />
+            <div className="mobile-tools mobile-album-toolbar">
+              <button
+                aria-label={albumSearch ? t("common.cancel") : t("albums.searchHint")}
+                aria-expanded={albumSearch}
+                onClick={() => { setQuery(""); setAlbumSearch(!albumSearch); }}
+              >
+                {albumSearch ? <CloseIcon size={20}/> : <SearchIcon size={20}/>}
+              </button>
+              {albumSearch ? (
+                <input
+                  autoFocus type="search"
+                  aria-label={t("albums.searchHint")}
+                  placeholder={t("albums.searchHint")}
+                  value={query}
+                  onInput={(e) => setQuery(e.currentTarget.value)}
+                  onKeyDown={e => {
+                    if (e.key === "Escape") { setQuery(""); setAlbumSearch(false); }
+                  }}
+                />
+              ) : <>
               <select
                 aria-label={t("mobile.albumSort")}
                 value={albumSort}
@@ -1263,6 +1284,7 @@ export function MobileLibrary({
                 <option value="count">{t("albums.sortCount")}</option>
               </select>
               <button onClick={newAlbum}>{t("albums.newAlbum")}</button>
+              </>}
             </div>
             <div className="mobile-albums">
               {sortAlbums(albums, albumSort)
@@ -1275,6 +1297,8 @@ export function MobileLibrary({
                   <button
                     key={a.uid}
                     onClick={() => {
+                      setAlbumSearch(false);
+                      setQuery("");
                       setAlbum(a);
                       setRows([]);
                     }}
@@ -1351,7 +1375,7 @@ export function MobileLibrary({
                 >
                   {t("albums.rename")}
                 </button>
-                <button
+                <button className="mobile-label-delete" aria-label={t("mobile.deleteLabel")}
                   onClick={() =>
                     setPrompt({
                       title: t("mobile.deleteLabel"),
@@ -1363,7 +1387,7 @@ export function MobileLibrary({
                     })
                   }
                 >
-                  {t("mobile.deleteLabel")}
+                  <TrashIcon size={20}/>
                 </button>
               </article>
             ))}
@@ -1401,10 +1425,9 @@ export function MobileLibrary({
           <MobileCalendar items={items} runtime={runtime} onOpenDay={setDay} />
         )}
         {route === "fixdates" && <MobileFixDates items={items} metadata={metadata} offline={offlineMode} runtime={runtime} onSaved={refresh} />}
-        {(route === "people" || route === "duplicates") && !memory && (
+        {route === "duplicates" && !memory && (
           <div className="mobile-page">
-            {route === "people" && <p>Review suggested groups of faces detected in your photo previews.</p>}
-            <ScanControls discovery={discovery} kind={route === "people" ? "visual" : "duplicates"} offline={offlineMode} />
+            <ScanControls discovery={discovery} kind="duplicates" offline={offlineMode} />
             <DiscoveryGroups runtime={runtime} groups={discovery.groups[route]} onOpen={setMemory} />
           </div>
         )}
@@ -1600,6 +1623,7 @@ export function MobileLibrary({
         {viewedItem && (
           <MobileViewer
             key={viewedItem.uid}
+            previewUrl={gridPreviews.current.get(viewedItem.uid)}
             item={inDrive ? viewedItem : withFavorite(viewedItem)}
             source={inDrive ? "drive" : undefined}
             displayName={inDrive ? driveNames.get(viewedItem.uid) : undefined}
@@ -1650,12 +1674,13 @@ export function MobileLibrary({
             hidden={route === "hidden"}
             onFavorite={inDrive ? undefined : favorite => saveViewerFavorite(viewedItem.uid, favorite)}
             onTrash={inDrive ? undefined : () => {
-              setViewer(null);
               setPrompt({
                 title: t("mobile.trashTitle"),
+                message: t("mobile.trashMessage", { count: 1 }),
                 confirm: t("selection.trash"),
                 run: async () => {
                   await operate("trashPhotos", { uids: [viewedItem.uid] });
+                  setViewer(null);
                 },
               });
             }}
@@ -1705,7 +1730,7 @@ export function MobileLibrary({
           />
         )}
         {itemMenu && (
-          <div className="mobile-dialog-backdrop" onClick={() => setItemMenuUid(null)}>
+          <MobileSheet dismiss={() => setItemMenuUid(null)}>
             <section className="mobile-dialog" role="dialog" aria-modal="true" aria-label="Item actions"
               onClick={event => event.stopPropagation()}
               onKeyDown={event => { if (event.key === "Escape") setItemMenuUid(null); }}>
@@ -1725,12 +1750,11 @@ export function MobileLibrary({
                 }}>{t(offlineUids.has(itemMenu.uid) ? "selection.offlineRemove" : "selection.offlineAdd")}</button>
                 <button onClick={() => { setItemMenuUid(null); editLabels([itemMenu.uid]); }}>Edit labels</button>
               </>}
-              <button onClick={() => setItemMenuUid(null)}>{t("common.cancel")}</button>
             </section>
-          </div>
+          </MobileSheet>
         )}
         {addToAlbum && (
-          <div className="mobile-dialog-backdrop">
+          <MobileSheet dismiss={() => !busy && setAddToAlbum(false)}>
             <section
               className="mobile-dialog"
               role="dialog"
@@ -1752,11 +1776,8 @@ export function MobileLibrary({
                   {a.name}
                 </button>
               ))}
-              <button onClick={() => setAddToAlbum(false)}>
-                {t("common.cancel")}
-              </button>
             </section>
-          </div>
+          </MobileSheet>
         )}
       </div>
     </div>
@@ -1780,7 +1801,7 @@ function MobilePrompt({
     [busy, setBusy] = useState(false),
     [error, setError] = useState(false);
   return (
-    <div className={prompt.input ? "mobile-dialog-backdrop mobile-input-backdrop" : "mobile-dialog-backdrop"}>
+    <MobileSheet className={prompt.input ? "mobile-dialog-backdrop mobile-input-backdrop" : "mobile-dialog-backdrop mobile-confirm"} dismiss={() => !busy && onClose()}>
       <form
         className="mobile-dialog"
         role="dialog"
@@ -1814,13 +1835,13 @@ function MobilePrompt({
           type="submit"
           disabled={busy || (prompt.input && !prompt.allowEmpty && !value.trim())}
         >
-          {prompt.confirm}
+          {busy ? <progress aria-label={prompt.confirm} /> : prompt.confirm}
         </button>
         <button type="button" disabled={busy} onClick={onClose}>
           {t("common.cancel")}
         </button>
       </form>
-    </div>
+    </MobileSheet>
   );
 }
 

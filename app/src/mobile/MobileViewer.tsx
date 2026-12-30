@@ -1,3 +1,5 @@
+import { MobilePhotoText, closestWord, photoBounds, photoText, type PhotoSelection } from "./MobilePhotoText";
+import { MobileSheet } from "./MobileSheet";
 import {MobileDownloadProgress,formatDownloadSize,type DownloadProgress} from "./MobileDownloadProgress";
 import {ArrowBackIcon,MoreHorizIcon,TuneIcon,DownloadIcon,LabelIcon,LockIcon,ShareIcon,HeartIcon,InfoIcon,TrashIcon,OfflinePinIcon,FileIcon} from "../components/icons";
 import { useEffect, useRef, useState, type PointerEvent, type TouchEvent } from "react";
@@ -26,6 +28,7 @@ export function MobileViewer({
   displayName,
   labels = [],
   runtime,
+  previewUrl,
   onClose,
   onPrevious,
   onNext,
@@ -41,6 +44,7 @@ export function MobileViewer({
   hidden,
 }: {
   item: TimelineItem;
+  previewUrl?: string;
   source?: "drive";
   displayName?: string;
   labels?: string[];
@@ -59,7 +63,8 @@ export function MobileViewer({
   onSavedEdit?: () => void;
   hidden?: boolean;
 }) {
-  const [recognizedText, setRecognizedText] = useState<string | null>(null),
+  const [selection, setSelection] = useState<PhotoSelection | null>(null);
+  const [noText, setNoText] = useState(false),
     [readingText, setReadingText] = useState(false),
     [copied, setCopied] = useState(false);
   const [actionError, setActionError] = useState(false),
@@ -67,6 +72,8 @@ export function MobileViewer({
   const [sharing, setSharing] = useState(false),
     [details, setDetails] = useState<MobileNodeDetails | null>(null);
   const t = useT();
+  const [decoded, setDecoded] = useState(false);
+  const preview = item.tags.includes(2) ? undefined : previewUrl;
   const [progress,setProgress] = useState<DownloadProgress | null>(null);
   const [original, setOriginal] = useState<Original | null>(null);
   const [videoVerified, setVideoVerified] = useState(false);
@@ -197,9 +204,13 @@ export function MobileViewer({
     lastTap.current = null;
     points.current.clear();
     setMore(false);
+    setSelection(null);
+    setNoText(false);
+    setReadingText(false);
     setImmersive(false);
     actions.current=abort;setRenaming(false);setRenameError(false);setSavingName(false);
     setOriginal(null);
+    setDecoded(false);
     setVideoVerified(false);
     setVideoNeedsFallback(false);
     setLandscapeVideo(false);
@@ -225,7 +236,7 @@ export function MobileViewer({
     setScale(1);
     setPan({ x: 0, y: 0 });
     points.current.clear();
-    void runtime
+    const openOriginal = () => void runtime
       .call("getOriginal", {
         uid: item.uid,
         ...(source && { source }),
@@ -251,7 +262,11 @@ export function MobileViewer({
         if (!abort.signal.aborted) setError(true);
       })
       .finally(() => clearInterval(timer));
+    // Avoid starting and cancelling large transfers while flicking through previews.
+    const delayed = preview && !retry ? setTimeout(openOriginal, 100) : undefined;
+    if (delayed === undefined) openOriginal();
     return () => {
+      clearTimeout(delayed);
       abort.abort();
       clearInterval(timer);
       void runtime.call("releaseOriginal").catch(() => {});
@@ -262,7 +277,53 @@ export function MobileViewer({
       ? current
       : { uid: item.uid, sequential: true });
   }
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const held = useRef(false);
+  const dismissedText = useRef(false);
+  useEffect(() => () => clearTimeout(holdTimer.current), [item.uid, retry, runtime, source]);
+  useEffect(() => {
+    if (!noText) return;
+    const timer = setTimeout(() => setNoText(false), 2400);
+    return () => clearTimeout(timer);
+  }, [noText]);
+
+  function readText(point?: { x: number; y: number; width: number; height: number }) {
+    if (!original || readingText) return;
+    const signal = actions.current?.signal;
+    setNoText(false);
+    setReadingText(true);
+    setActionError(false);
+    setCopied(false);
+    void runtime.call("recognizeText", { handle: original.handle }, signal)
+      .then(value => {
+        if (signal?.aborted) return;
+        const { lines } = value as { lines: Parameters<typeof photoText>[0] };
+        const result = photoText(lines);
+        if (!result.words.length) { setNoText(true); return; }
+        const first = point ? closestWord(result.words, point, point.width, point.height) : 0;
+        setSelection({...result, first, last: point ? first : result.words.length - 1});
+      })
+      .catch(() => { if (!signal?.aborted) setActionError(true); })
+      .finally(() => { if (!signal?.aborted) setReadingText(false); });
+  }
+
   const down = (event: PointerEvent<HTMLDivElement>) => {
+    clearTimeout(holdTimer.current);
+    dismissedText.current = !!selection;
+    setSelection(null);
+    held.current = false;
+    const image = event.currentTarget.querySelector("img");
+    if (!points.current.size && image && !renaming && !readingText) {
+      const {clientX, clientY} = event;
+      holdTimer.current = setTimeout(() => {
+        const {left, top, width, height} = photoBounds(image);
+        const x = (clientX - left) / width, y = (clientY - top) / height;
+        if (x >= 0 && x <= 1 && y >= 0 && y <= 1) {
+          held.current = true;
+          readText({ x, y, width, height });
+        }
+      }, 450);
+    }
     event.currentTarget.setPointerCapture?.(event.pointerId);
     points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (points.current.size === 1)
@@ -278,7 +339,9 @@ export function MobileViewer({
   };
   const move = (event: PointerEvent<HTMLDivElement>) => {
     const before = points.current.get(event.pointerId);
-    if (!before) return;
+    if (!before || held.current) return;
+    if (Math.hypot(event.clientX - swipe.current.x, event.clientY - swipe.current.y) > 10)
+      clearTimeout(holdTimer.current);
     points.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (points.current.size === 2) {
       const [a, b] = [...points.current.values()];
@@ -300,9 +363,10 @@ export function MobileViewer({
   };
   const up = (event: PointerEvent<HTMLDivElement>) => {
     if (!points.current.delete(event.pointerId)) return;
+    clearTimeout(holdTimer.current);
     const prior = lastTap.current;
     lastTap.current = null;
-    if (points.current.size || swipe.current.pinched) return;
+    if (held.current || points.current.size || swipe.current.pinched) return;
     const x = event.clientX - swipe.current.x;
     const y = event.clientY - swipe.current.y;
     if (Math.hypot(x, y) > 10) {
@@ -311,6 +375,7 @@ export function MobileViewer({
     }
     if (renaming) return;
     const time = performance.now();
+    if (dismissedText.current) return;
     setImmersive(hidden => !hidden);
     if (prior && time - prior.time < 300 &&
         Math.hypot(event.clientX - prior.x, event.clientY - prior.y) < 36) {
@@ -359,8 +424,9 @@ export function MobileViewer({
   return (
     <section
       className="mobile-viewer" data-trimming={edit === "trim"}
-      data-immersive={immersive && !error}
+      data-immersive={(immersive || !!selection) && !error}
       onKeyDown={event => {
+        if (event.key === "Escape") setSelection(null);
         if (event.key === "Escape" && more) setMore(false);
       }}
       role="dialog"
@@ -409,6 +475,9 @@ export function MobileViewer({
       {!!labels.length && <ul className="mobile-viewer-labels" aria-label={t("selection.labels")}>
         {labels.map(label => <li key={label}>{label}</li>)}
       </ul>}
+      {!error && !decoded && preview && (!original || original.mime.startsWith("image/")) && (
+        <img className="mobile-viewer-preview" src={preview} alt="" />
+      )}
       {error ? (
         <div className="mobile-empty" role="alert">
           <p>{t("mobile.originalError")}</p>
@@ -417,11 +486,16 @@ export function MobileViewer({
           </button>
         </div>
       ) : !original || (videoNeedsFallback && !videoVerified) ? (
-        <div className="mobile-empty" role="status">
-          <p>{t("mobile.downloading")}</p>
+        <>
+        {!item.tags.includes(2) && <div className="mobile-swipe-surface"
+          onPointerDown={down} onPointerMove={move} onPointerUp={up}
+          onPointerCancel={event => points.current.delete(event.pointerId)} />}
+        <div className={preview ? "mobile-preview-loading" : "mobile-empty"} role="status">
+          {!preview && <p>{t("mobile.downloading")}</p>}
           <MobileDownloadProgress progress={progress}/>
           <button onClick={onClose}>{t("common.cancel")}</button>
         </div>
+        </>
       ) : motionOpen ? (
         <div className="mobile-video-stage">
           <button className="mobile-video-toggle" onClick={stopMotion} aria-label="Close Live Photo">×</button>
@@ -464,22 +538,35 @@ export function MobileViewer({
       ) : (
         <div
           className="mobile-image-frame"
+          onContextMenu={event => event.preventDefault()}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={up}
-          onPointerCancel={(event) => points.current.delete(event.pointerId)}
+          onPointerCancel={event => { clearTimeout(holdTimer.current); points.current.delete(event.pointerId); }}
         >
           <img
             draggable={false}
             src={original.url}
+            onLoad={() => setDecoded(true)}
             alt={original.name}
             style={{
               transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})`,
             }}
             onError={() => setError(true)}
           />
+          {selection && <MobilePhotoText selection={selection} copied={copied}
+            change={next => { setSelection(next); setCopied(false); }}
+            dismiss={() => setSelection(null)}
+            copy={value => {
+              const signal = actions.current?.signal;
+              void runtime.call("copyText", { value })
+                .then(() => { if (!signal?.aborted) setCopied(true); })
+                .catch(() => { if (!signal?.aborted) setActionError(true); });
+            }} />}
         </div>
       )}
+      {noText && <p className="mobile-feature-notice" role="status">{t("mobile.noText")}</p>}
+      {readingText && <p className="mobile-feature-notice" role="status">{t("mobile.readingText")}</p>}
       {renameWarning && <p className="mobile-error" role="status">Renamed in Proton Drive. The saved offline name could not be updated.</p>}
       {actionError && (
         <p className="mobile-error" role="alert">
@@ -544,18 +631,7 @@ export function MobileViewer({
         {original && !original.mime.startsWith("video/") && (
           <button
             disabled={readingText}
-            onClick={() => {
-              setReadingText(true);
-              setActionError(false);
-              setCopied(false);
-              void runtime
-                .call("recognizeText", { handle: original.handle })
-                .then((value) =>
-                  setRecognizedText((value as { text: string }).text),
-                )
-                .catch(() => setActionError(true))
-                .finally(() => setReadingText(false));
-            }}
+            onClick={() => readText()}
           >
             <FileIcon size={20}/><span >{t(readingText ? "mobile.readingText" : "mobile.readText")}</span>
           </button>
@@ -576,20 +652,19 @@ export function MobileViewer({
         )}
         </div>
       </>}
-      {original && edit === "menu" && <div className="mobile-dialog-backdrop">
+      {original && edit === "menu" && <MobileSheet dismiss={() => setEdit(null)}>
         <section className="mobile-dialog" role="dialog" aria-modal="true" aria-label="Edit photo">
           <button onClick={() => setEdit("photo")}>Edit photo</button>
           {/^(image\/(jpeg|png|heic|heif))$/.test(original.mime) && <button onClick={() => setEdit("location")}>Edit location</button>}
-          <button onClick={() => setEdit(null)}>Cancel</button>
         </section>
-      </div>}
+      </MobileSheet>}
       {original && edit === "photo" && <MobilePhotoEditor runtime={runtime} item={item} original={original}
         onClose={() => setEdit(null)} onSaved={savedEdit} />}
       {original && (edit === "location" || edit === "trim") && <MobileEditDetails kind={edit} video={video} runtime={runtime} item={item}
         original={original.ranged || (original.streaming && !videoVerified) ? { ...original, handle: "" } : original} duration={duration} source={source}
         onClose={() => setEdit(null)} onSaved={savedEdit} />}
       {details && (
-        <div className="mobile-dialog-backdrop">
+        <MobileSheet dismiss={() => setDetails(null)}>
           <section
             className="mobile-dialog"
             role="dialog"
@@ -604,38 +679,7 @@ export function MobileViewer({
               {t("common.close")}
             </button>
           </section>
-        </div>
-      )}
-      {recognizedText !== null && (
-        <div className="mobile-dialog-backdrop">
-          <section
-            className="mobile-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label={t("mobile.readText")}
-          >
-            <h2>{t("mobile.readText")}</h2>
-            <textarea
-              className="mobile-recognized-text"
-              readOnly
-              value={recognizedText || t("mobile.noText")}
-            />
-            <button
-              disabled={!recognizedText}
-              onClick={() =>
-                void runtime
-                  .call("copyText", { value: recognizedText })
-                  .then(() => setCopied(true))
-                  .catch(() => setActionError(true))
-              }
-            >
-              {t(copied ? "mobile.copied" : "mobile.copyText")}
-            </button>
-            <button onClick={() => setRecognizedText(null)}>
-              {t("common.close")}
-            </button>
-          </section>
-        </div>
+        </MobileSheet>
       )}
       {sharing && (
         <MobileSharing

@@ -33,7 +33,7 @@ it("keeps the Mac groups, selects a destination and closes on Escape", async () 
       ),
     );
     const buttons = [...host.querySelectorAll("button")];
-    for (const title of ["People", "Duplicates", "Fix dates"]) expect(buttons.find(b => b.textContent?.includes(title))?.querySelector("svg")).toBeTruthy();
+    for (const title of ["Duplicates", "Fix dates"]) expect(buttons.find(b => b.textContent?.includes(title))?.querySelector("svg")).toBeTruthy();
     expect(host.textContent).toContain("Collections");
     const importer=buttons.find(button=>button.textContent?.includes("Import photos"))!;
     expect(importer.closest("section")?.querySelector("h2")?.textContent).toBe("Utilities");

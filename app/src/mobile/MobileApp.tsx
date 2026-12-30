@@ -1,3 +1,4 @@
+import { MobileSheet } from "./MobileSheet";
 import { CameraBackupProvider } from "./CameraBackup";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { applyTheme } from "../lib/theme";
@@ -6,7 +7,7 @@ import {
   applySyncedMobilePreferences,
 } from "./preferences";
 import { useLang, useT } from "../lib/i18n";
-import logo from "../assets/applogo.png";
+import logo from "./photos-for-proton.svg";
 import type { LockMode, MobileAccountProfiles, ProtectionStatus, TimelineItem } from "./contracts";
 import type { createNativeMobileAdapters } from "./native";
 import type { MobileRuntime } from "./runtime";
@@ -345,26 +346,44 @@ export function MobileApp({
   }, [opened, phase, runtime, transition]);
   const authLease = useRef<ReturnType<MobileGeneration["begin"]> | null>(null);
   const [hiddenPrompt, setHiddenPrompt] = useState(false);
-  const [hiddenMode, setHiddenMode] = useState<string | null>(null);
+  const hiddenPending = useRef(false);
   const [hiddenSecret, setHiddenSecret] = useState("");
   const [hiddenError, setHiddenError] = useState(false);
   const hiddenResolve = useRef<((ok: boolean) => void) | null>(null);
   const hiddenAttempt = useRef(0);
   const dismissHidden = () => {
     hiddenAttempt.current++;
+    hiddenPending.current = false;
     hiddenResolve.current?.(false); hiddenResolve.current = null;
     setHiddenPrompt(false); setHiddenSecret("");
     void runtime.call("leaveHidden");
   };
   const requestHidden = async (): Promise<boolean> => {
-    if (hiddenResolve.current || phaseRef.current !== "library") return false;
-    let status: { mode: string | null };
-    try { status = await runtime.call("hiddenStatus") as { mode: string | null }; }
-    catch { setError("mobile.protectionError"); return false; }
-    if (phaseRef.current !== "library") return false;
-    setHiddenMode(status.mode); setHiddenSecret(""); setHiddenError(false);
-    setHiddenPrompt(true);
-    return new Promise((resolve) => { hiddenResolve.current = resolve; });
+    if (hiddenPending.current || hiddenResolve.current || phaseRef.current !== "library") return false;
+    hiddenPending.current = true;
+    const attempt = ++hiddenAttempt.current;
+    const active = () => attempt === hiddenAttempt.current && phaseRef.current === "library";
+    try {
+      const status = await runtime.call("hiddenStatus") as { mode: string | null };
+      if (!active()) return false;
+      if (status.mode !== "password") {
+        try {
+          await runtime.call("authenticateHidden", { password: "" });
+          return active();
+        } catch {
+          // Cancelling the system prompt leaves the current page in place.
+          return false;
+        }
+      }
+      setHiddenSecret(""); setHiddenError(false);
+      setHiddenPrompt(true);
+      return new Promise<boolean>((resolve) => { hiddenResolve.current = resolve; });
+    } catch {
+      if (active()) setError("mobile.protectionError");
+      return false;
+    } finally {
+      if (attempt === hiddenAttempt.current) hiddenPending.current = false;
+    }
   };
   const unlockHidden = async () => {
     const attempt = ++hiddenAttempt.current;
@@ -375,7 +394,7 @@ export function MobileApp({
       hiddenResolve.current?.(true); hiddenResolve.current = null; setHiddenPrompt(false);
     } catch { if (attempt === hiddenAttempt.current) setHiddenError(true); }
   };
-  useEffect(() => { if (phase !== "library" && hiddenResolve.current) dismissHidden(); }, [phase]);
+  useEffect(() => { if (phase !== "library" && (hiddenPending.current || hiddenResolve.current)) dismissHidden(); }, [phase]);
   const signIn = async () => {
     const attempt = auth.current.begin();
     authLease.current = attempt;
@@ -425,7 +444,7 @@ export function MobileApp({
   };
   useEffect(() => {
     setAccounts(null);
-    if (phase !== "library" && phase !== "locked" && phase !== "signedOut") return;
+    if (phase !== "library" && phase !== "signedOut") return;
     let active = true;
     void runtime.call("accountProfiles").then((result) => {
       if (active && result) setAccounts(result as MobileAccountProfiles);
@@ -470,7 +489,6 @@ export function MobileApp({
     hiddenIntent.current = false;
     setEntryRoute("library");
     setHiddenWanted(false);
-    setHiddenMode(null);
     setHiddenError(false);
     auth.current.invalidate();
     listing.current.invalidate();
@@ -494,7 +512,7 @@ export function MobileApp({
   const otherAccounts = accounts?.profiles?.flatMap(({ id, label }, index) =>
     id === accounts.active ? [] : [
       <button key={id} type="button" onClick={() => void switchAccount(id)}>
-        {phase === "library" && label ? label : `Account ${index + 1}`}
+        {label || `Account ${index + 1}`}
       </button>,
     ],
   );
@@ -648,21 +666,24 @@ export function MobileApp({
               <small>{t("login.withBrowserHint")}</small>
             </>
           )}
-          {accountError && <p role="alert" className="mobile-error">Could not switch accounts. Please try again.</p>}
-          {(phase === "locked" || phase === "signedOut") && showAccountOptions && (
-            <div className="mobile-account-options" aria-label={t("mobile.switchAccount")}>{otherAccounts}</div>
+          {phase === "signedOut" && showAccountOptions && (
+            <details className="mobile-saved-accounts">
+              <summary>Switch account</summary>
+              {otherAccounts}
+            </details>
           )}
+          {accountError && <p role="alert" className="mobile-error">Could not switch accounts. Please try again.</p>}
           <small className="mobile-unofficial">{t("login.unofficial")}</small>
         </section>
       )}
-      {hiddenPrompt && phase === "library" && <div className="mobile-dialog-backdrop"><form className="mobile-dialog" role="dialog" aria-modal="true" aria-label="Unlock Hidden" onSubmit={(event) => { event.preventDefault(); void unlockHidden(); }}>
+      {hiddenPrompt && phase === "library" && <MobileSheet dismiss={() => dismissHidden()}><form className="mobile-dialog" role="dialog" aria-modal="true" aria-label="Unlock Hidden" onSubmit={(event) => { event.preventDefault(); void unlockHidden(); }}>
         <h2>Unlock Hidden</h2>
-        {hiddenMode === "password" && <label>Password<input type="password" autoComplete="current-password" value={hiddenSecret} onChange={(e) => setHiddenSecret(e.target.value)} /></label>}
+        <label>Password<input autoFocus type="password" autoComplete="current-password" value={hiddenSecret} onChange={(e) => setHiddenSecret(e.target.value)} /></label>
         {hiddenError && <p role="alert">Authentication failed or cancelled.</p>}
         <button type="submit">Unlock Hidden</button><button type="button" onClick={dismissHidden}>Cancel</button>
-      </form></div>}
+      </form></MobileSheet>}
       {logout && (
-        <div className="mobile-dialog-backdrop">
+        <MobileSheet dismiss={() => setLogout(false)}>
           <section
             className="mobile-dialog"
             role="dialog"
@@ -687,7 +708,7 @@ export function MobileApp({
               {t("common.close")}
             </button>
           </section>
-        </div>
+        </MobileSheet>
       )}
     </main>
   );

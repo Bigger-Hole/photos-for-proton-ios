@@ -21,12 +21,6 @@ export const MOBILE_DESTINATIONS = [
     enabled: true,
   },
   {
-    key: "people",
-    label: "library.people",
-    group: "sidebar.collections",
-    enabled: true,
-  },
-  {
     key: "labels",
     label: "library.labels",
     group: "sidebar.collections",

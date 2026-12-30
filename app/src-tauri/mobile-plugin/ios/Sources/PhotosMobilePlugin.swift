@@ -3,6 +3,7 @@ import Network
 import SwiftRs
 import Tauri
 import UIKit
+import MapKit
 import WebKit
 import LocalAuthentication
 import SafariServices
@@ -71,6 +72,7 @@ final class PhotosMobilePlugin: Plugin, SFSafariViewControllerDelegate, UIAdapti
     private var authenticationEpoch: UInt64 = 0
     private let activation = ActivationGate()
     private var signInBrowser: SFSafariViewController?
+    private weak var locationPicker: LocationPicker?
     private var shareSheet: UIActivityViewController?
 
     func safariViewControllerDidFinish(_ controller: SFSafariViewController) {
@@ -115,6 +117,7 @@ final class PhotosMobilePlugin: Plugin, SFSafariViewControllerDelegate, UIAdapti
             let locked = self.privateLibrary || self.authenticating || self.needsUnlock
             self.authenticationEpoch &+= 1
             self.authenticating = false
+            self.locationPicker?.cancel()
             self.privateLibrary = false
             self.needsUnlock = locked
             self.showCover()
@@ -202,15 +205,39 @@ final class PhotosMobilePlugin: Plugin, SFSafariViewControllerDelegate, UIAdapti
                 invoke.resolve(["wifi": path.status == .satisfied && path.usesInterfaceType(.wifi)])
             }
             monitor.start(queue: self.storeQueue)
-        case "vision_faces", "vision_text", "vision_preview": DispatchQueue.main.async {
+        case "pick_location": DispatchQueue.main.async {
+            guard self.privateLibrary, UIApplication.shared.applicationState == .active,
+                  let presenter = self.webview?.window?.rootViewController, presenter.presentedViewController == nil,
+                  let session = self.store.unlockedSessionUID else { invoke.reject("Map unavailable"); return }
+            let picker = LocationPicker()
+            if let lat = args.latitude, let lon = args.longitude {
+                let point = CLLocationCoordinate2D(latitude: lat, longitude: lon)
+                if CLLocationCoordinate2DIsValid(point) { picker.initial = point }
+            }
+            picker.finish = { point in
+                guard self.privateLibrary, self.store.unlockedSessionUID == session, let point else {
+                    invoke.resolve(["cancelled": true]); return
+                }
+                invoke.resolve(["latitude": point.latitude, "longitude": point.longitude])
+            }
+            self.locationPicker = picker
+            let nav = UINavigationController(rootViewController: picker)
+            nav.presentationController?.delegate = picker
+            presenter.present(nav, animated: true)
+        }
+        case "vision_load", "vision_save", "vision_text", "vision_preview": DispatchQueue.main.async {
             guard self.privateLibrary, UIApplication.shared.applicationState == .active else { invoke.reject("Unlock the app first"); return }
             let expectedSession = self.store.unlockedSessionUID
             self.storeQueue.async {
                 do {
                     guard expectedSession != nil, self.store.unlockedSessionUID == expectedSession else { throw MobileCoreError.invalidSession }
                     let result: [String: Any]
-                    if args.action == "vision_faces", let data = args.data { result = ["hits": try NativeVision.faces(data)] }
-                    else if args.action == "vision_preview", let data = args.data, let group = args.id { result = try self.previewIndex.analyse(data, group: group) }
+                    if args.action == "vision_load", let group = args.id {
+                        result = ["value": try self.previewIndex.load(self.records, group: group)]
+                    } else if args.action == "vision_save", let group = args.id, let rows = args.value {
+                        try self.previewIndex.save(self.records, group: group, rows: rows)
+                        result = [:]
+                    } else if args.action == "vision_preview", let data = args.data, let group = args.id { result = try self.previewIndex.analyse(data, group: group) }
                     else if args.action == "vision_text", let id = args.id { result = try NativeVision.text(id) }
                     else { throw MobileCoreError.unsafeRequest }
                     DispatchQueue.main.async { guard self.privateLibrary, UIApplication.shared.applicationState == .active, self.store.unlockedSessionUID == expectedSession else { invoke.reject("App locked"); return }; invoke.resolve(result) }
@@ -333,7 +360,7 @@ final class PhotosMobilePlugin: Plugin, SFSafariViewControllerDelegate, UIAdapti
                     guard let accountId = args.accountId, !accountId.isEmpty, accountId.utf8.count <= 1024, let sessionUid = args.sessionUid, self.store.unlockedSessionUID == sessionUid else { throw MobileCoreError.invalidSession }
                     if args.action == "record_bind" { try self.store.bindAccountIdentity(accountId, session: sessionUid); try self.recordBinding.bind(accountId: accountId, sessionUid: sessionUid); try self.bindOfflineStorage(accountId: accountId); invoke.resolve([:]); return }
                     try self.recordBinding.require(accountId: accountId, sessionUid: sessionUid)
-                    guard let name = args.name else { throw MobileCoreError.invalidSession }
+                    guard let name = args.name, !name.hasPrefix("vision-") else { throw MobileCoreError.invalidSession }
                     var value: String?
                     if args.action == "record_read" { value = try self.records.read(name: name) }
                     else { guard let data = args.value else { throw MobileCoreError.invalidSession }; try self.records.write(name: name, value: data) }
@@ -508,3 +535,44 @@ final class PhotosMobilePlugin: Plugin, SFSafariViewControllerDelegate, UIAdapti
 }
 @_cdecl("init_plugin_photos_mobile")
 public func initPlugin() -> Plugin { CameraBackup.register(); return PhotosMobilePlugin() }
+
+private final class LocationPicker: UIViewController, UIAdaptivePresentationControllerDelegate {
+    var initial: CLLocationCoordinate2D?
+    var finish: ((CLLocationCoordinate2D?) -> Void)?
+    private let map = MKMapView()
+    private let pin = MKPointAnnotation()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view = map
+        title = "Tap to place pin"
+        navigationItem.leftBarButtonItem = UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancel))
+        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Use pin", style: .done, target: self, action: #selector(accept))
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        map.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(place(_:))))
+        if let initial {
+            map.setRegion(MKCoordinateRegion(center: initial, latitudinalMeters: 3000, longitudinalMeters: 3000), animated: false)
+            select(initial)
+        }
+    }
+
+    private func select(_ point: CLLocationCoordinate2D) {
+        map.removeAnnotation(pin)
+        pin.coordinate = point
+        map.addAnnotation(pin)
+        navigationItem.rightBarButtonItem?.isEnabled = true
+    }
+
+    @objc private func place(_ tap: UITapGestureRecognizer) {
+        select(map.convert(tap.location(in: map), toCoordinateFrom: map))
+    }
+
+    private func close(_ point: CLLocationCoordinate2D?) {
+        finish?(point)
+        finish = nil
+        navigationController?.dismiss(animated: false)
+    }
+    @objc func cancel() { close(nil) }
+    @objc private func accept() { close(pin.coordinate) }
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) { finish?(nil); finish = nil }
+}

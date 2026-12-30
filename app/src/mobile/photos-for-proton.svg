@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Photos for Proton</title>
+  <defs>
+    <linearGradient id="sky" x1=".06" y1=".84" x2=".92" y2=".15">
+      <stop stop-color="#4721df"/><stop offset=".47" stop-color="#7850ff"/><stop offset=".8" stop-color="#af83ff"/><stop offset="1" stop-color="#efa6fc"/>
+    </linearGradient>
+    <linearGradient id="peak" x1=".12" y1=".18" x2=".68" y2=".76">
+      <stop stop-color="#54e7ec"/><stop offset=".43" stop-color="#5495ff"/><stop offset="1" stop-color="#4220c5"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".1" y1=".85" x2=".99" y2=".15">
+      <stop stop-color="#4824df"/><stop offset=".43" stop-color="#7042ff"/><stop offset=".78" stop-color="#a388ff"/><stop offset="1" stop-color="#d5b5ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="#fff"/>
+  <path fill="url(#sky)" d="M157 686V323Q157 208 272 208H752Q867 208 867 323V684Q867 816 737 816H287Q157 816 157 686Z"/>
+  <circle cx="647" cy="380" r="70" fill="#fff"/>
+  <path fill="url(#peak)" d="M157 572L314 415Q366 363 418 415L819 792Q788 816 737 816H287Q157 816 157 686Z"/>
+  <path fill="url(#fold)" d="M298 816Q346 816 398 767L674 506Q718 464 763 505L867 601V686Q867 816 737 816Z"/>
+</svg>

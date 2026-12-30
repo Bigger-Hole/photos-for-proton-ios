@@ -3,10 +3,13 @@ import type { TimelineItem } from "./contracts";
 import type { MobileRuntime } from "./runtime";
 
 export type PhotoGroup = { title: string; uids: string[] };
-type Finding = { terms: string[]; people: number[]; digest?: string };
+type Finding = { terms: string[]; digest?: string };
 type ScanKind = "visual" | "duplicates";
 
 const equivalents: Record<string, string> = {
+  birds: "bird", horses: "horse", bikes: "bicycle", bike: "bicycle", bicycles: "bicycle",
+  trees: "tree", forests: "forest", lakes: "lake", sunsets: "sunset", buildings: "building",
+  planes: "airplane", aeroplane: "airplane", airplanes: "airplane", boats: "boat",
   dogs: "dog", puppies: "dog", puppy: "dog", cats: "cat", kitten: "cat", kittens: "cat",
   beaches: "beach", oceans: "ocean", mountains: "mountain", woods: "forest",
   automobiles: "car", automobile: "car", cars: "car", flowers: "flower", meals: "food",
@@ -32,26 +35,61 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
   const request = useRef<AbortController | null>(null);
   const scanId = useRef(crypto.randomUUID());
   const allowed = useMemo(() => new Set(items.map(item => item.uid)), [items]);
-  useEffect(() => () => {
-    request.current?.abort();
+  type Saved = Pick<Finding, "terms"> & { captureTime: number };
+  const cache = useRef(new Map<string, Saved>());
+  const [ready, setReady] = useState(false);
+  const [storageError, setStorageError] = useState(false);
+  const writable = useRef(false);
+  useEffect(() => {
+    let active = true;
+    const group = crypto.randomUUID();
+    scanId.current = group;
+    cache.current.clear();
+    writable.current = false;
+    setReady(false);
+    setFindings(new Map());
+    void runtime.call("loadVisualIndex", { group }).then(value => {
+      if (!active) return;
+      const rows = new Map<string, Saved>(JSON.parse(String(value)));
+      cache.current = rows;
+      writable.current = true;
+      setStorageError(false);
+    }).catch(() => { if (active) setStorageError(true); })
+      .finally(() => { if (active) setReady(true); });
+    return () => { active = false; request.current?.abort(); };
   }, [runtime]);
   useEffect(() => {
+    if (!ready) return;
     setFindings(previous => {
-      const filtered = new Map([...previous].filter(([uid]) => allowed.has(uid)));
-      return filtered.size === previous.size ? previous : filtered;
+      const next = new Map<string, Finding>();
+      for (const item of items) {
+        const saved = cache.current.get(item.uid);
+        const digest = previous.get(item.uid)?.digest;
+        if (saved?.captureTime === item.captureTime && !item.tags.includes(2)) next.set(item.uid, { ...saved, digest });
+        else if (digest) next.set(item.uid, { terms: [], digest });
+      }
+      return next;
     });
-  }, [allowed]);
+  }, [items, ready]);
 
   async function scan(kind: ScanKind) {
     if (request.current) return;
     const controller = new AbortController();
     const { signal } = controller;
     request.current = controller;
-    const candidates = kind === "visual" ? items.filter(item => !item.tags.includes(2)) : items;
-    if (kind === "visual") scanId.current = crypto.randomUUID();
+    const candidates = kind === "visual" ? items.filter(item => !item.tags.includes(2) && cache.current.get(item.uid)?.captureTime !== item.captureTime) : items;
+    let pending = 0;
+    async function checkpoint() {
+      if (!pending || !writable.current || group !== scanId.current) return;
+      pending = 0;
+      try {
+        await runtime.call("saveVisualIndex", { group, value: JSON.stringify([...cache.current]) });
+        setStorageError(false);
+      } catch { setStorageError(true); }
+    }
     const group = scanId.current;
-    setFindings(previous => new Map([...previous].map(([uid, value]) => [
-      uid, kind === "visual" ? { ...value, people: [], terms: [] } : { ...value, digest: undefined },
+    if (kind === "duplicates") setFindings(previous => new Map([...previous].map(([uid, value]) => [
+      uid, { ...value, digest: undefined },
     ])));
     setRunning(true);
     let done = 0;
@@ -94,7 +132,7 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
           await Promise.all([worker(),worker()]);
           if (!signal.aborted && matches.size) setFindings(previous => {
             const next = new Map(previous);
-            for (const [uid,digest] of matches) next.set(uid,{terms:[], people:[], ...next.get(uid), digest});
+            for (const [uid,digest] of matches) next.set(uid,{terms:[], ...next.get(uid), digest});
             return next;
           });
         }
@@ -110,32 +148,23 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
       for (const item of candidates) {
         if (signal.aborted) break;
         try {
-          let result: Partial<Finding>;
           const previews = await runtime.call("getThumbnails", { uids: [item.uid], analysis: true }, signal) as { dataUrl: string }[];
-          try {
-            if (!previews[0]?.dataUrl) throw new Error("Preview unavailable");
-            const blob = await (await fetch(previews[0].dataUrl, { signal })).blob();
-            if (blob.size > 1_500_000) throw new Error("Preview too large");
-            const encoded = await new Promise<string>((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onerror = reject;
-              reader.onload = () => resolve(String(reader.result).split(",")[1]);
-              reader.readAsDataURL(blob);
-            });
-            signal.throwIfAborted();
-            result = await runtime.call("analysePreview", { encoded, group }, signal) as Pick<Finding, "terms" | "people">;
-          } finally {
-            runtime.releaseThumbnails(previews.map(preview => preview.dataUrl));
+          const encoded = previews[0]?.dataUrl.split(";base64,")[1];
+          if (!encoded || encoded.length > 2_000_000) throw new Error("Preview unavailable");
+          signal.throwIfAborted();
+          const result = await runtime.call("analysePreview", { encoded, group }, signal) as Pick<Finding, "terms">;
+          if (!signal.aborted) {
+            cache.current.set(item.uid, { ...result, captureTime: item.captureTime });
+            setFindings(previous => new Map(previous).set(item.uid, { ...previous.get(item.uid), ...result }));
+            if (++pending >= 50 || done === 0) await checkpoint();
           }
-          if (!signal.aborted) setFindings(previous => new Map(previous).set(item.uid, {
-            terms: [], people: [], ...previous.get(item.uid), ...result,
-          }));
         } catch {
           if (!signal.aborted) failed++;
         }
         if (!signal.aborted) setStatus({ kind, done: ++done, total: candidates.length, failed });
       }
     } finally {
+      await checkpoint();
       if (request.current === controller) {
         request.current = null;
         setRunning(false);
@@ -144,7 +173,6 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
   }
 
   const groups = useMemo(() => {
-    const people = new Map<number, string[]>();
     const duplicates = new Map<string, string[]>();
     function add<Key>(map: Map<Key, string[]>, key: Key, uid: string) {
       const existing = map.get(key);
@@ -153,7 +181,6 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
     }
     for (const [uid, finding] of findings) {
       if (!allowed.has(uid)) continue;
-      for (const id of finding.people) add(people, id, uid);
       if (finding.digest) add(duplicates, finding.digest, uid);
     }
     const themes = [
@@ -162,7 +189,6 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
       { title: "Around the Table", words: ["food", "meal", "cake", "restaurant"] },
     ];
     return {
-      people: [...people].sort((a,b) => b[1].length - a[1].length).map(([id, uids]) => ({ title: `Person ${id}`, uids })),
       duplicates: [...duplicates.values()].filter(uids => uids.length > 1).map((uids, index) => ({ title: `Duplicate group ${index + 1}`, uids })),
       memories: themes.map(({ title, words }) => ({
         title, uids: [...findings].filter(([uid, finding]) => allowed.has(uid) && words.some(word => matchesVisual(word, finding.terms))).map(([uid]) => uid),
@@ -170,21 +196,50 @@ export function useMobileDiscovery(runtime: MobileRuntime, items: TimelineItem[]
     };
   }, [allowed, findings]);
 
-  return { findings, groups, status, running, scan, stop: () => request.current?.abort() };
+  return { findings, groups, status, running, ready, storageError, scan, stop: () => request.current?.abort() };
 }
 
 export function ScanControls({ discovery, kind, offline }: {
   discovery: ReturnType<typeof useMobileDiscovery>; kind: ScanKind; offline: boolean;
 }) {
   const { running, status, scan, stop } = discovery;
-  return <div className="mobile-feature-tools">
-    <button disabled={offline || running} onClick={() => void scan(kind)}>
-      {kind === "visual" ? "Analyse photos on this device" : "Find exact duplicates"}
-    </button>
-    {kind === "duplicates" && !running && <small>Downloads originals with matching or unknown sizes to compare contents. Review matches before removing any copy.</small>}
-    {running && status?.kind === kind && <button onClick={stop}>Stop scan</button>}
+  const visual = kind === "visual";
+  return <div className="mobile-feature-tools mobile-scan">
+    <div>
+      <strong>{visual ? "Objects and scenes (Beta)" : "Exact duplicates"}</strong>
+      <small>{visual ? discovery.storageError ? "Could not save results. This scan is available until lock."
+        : "Find objects and scenes. Results are encrypted on this device. Only new photos need scanning."
+        : "Compares originals with matching or unknown sizes. Review matches before deleting."}</small>
+    </div>
+    {running && status?.kind === kind ? <button onClick={stop}>Stop scan</button> :
+      <button disabled={offline || running || (visual && !discovery.ready)} onClick={() => void scan(kind)}>
+        {visual ? "Analyse photos" : "Find exact duplicates"}
+      </button>}
     {status?.kind === kind && <small role="status">
       {status.indexed !== undefined ? `Reading sizes · ${status.indexed} of ${status.total}` : `${status.done} of ${status.total} checked`}{status.failed ? ` · ${status.failed} unavailable` : ""}
     </small>}
+  </div>;
+}
+
+export function VisualSuggestions({ findings, query, onSelect }: {
+  findings: ReadonlyMap<string, Finding>;
+  query: string;
+  onSelect: (term: string) => void;
+}) {
+  const terms = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const finding of findings.values()) {
+      const labels = finding.terms.map(term => term.replaceAll("_", " ").toLowerCase().trim());
+      for (const label of new Set(labels)) {
+        if (visualTerms(label).length) counts.set(label, (counts.get(label) ?? 0) + 1);
+      }
+    }
+    return [...counts].sort((a, b) => b[1] - a[1]).map(([label]) => label);
+  }, [findings]);
+  const text = query.trim().toLowerCase();
+  const suggestions = terms.filter(term => term !== text && term.startsWith(text)).slice(0, 8);
+  if (!suggestions.length) return null;
+  return <div className="mobile-visual-terms" role="group" aria-label="Objects and scenes (Beta)">
+    {suggestions.map(term => <button key={term} onClick={() => onSelect(term)}>{term}</button>)}
   </div>;
 }

@@ -1,3 +1,4 @@
+import { MobileSheet } from "./MobileSheet";
 import { readMobilePreferences } from "./preferences";
 import { useEffect, useRef, useState } from "react";
 import { MobileDriveImport } from "./MobileDriveImport";
@@ -96,7 +97,7 @@ export function MobileImport({
     (row) => row.status === "pending" || row.status === "failed",
   );
   return (
-    <div className="mobile-dialog-backdrop">
+    <MobileSheet dismiss={() => !busy && onClose()}>
       <section
         className="mobile-dialog mobile-import"
         role="dialog"
@@ -183,6 +184,6 @@ export function MobileImport({
           {t("common.close")}
         </button>
       </section>
-    </div>
+    </MobileSheet>
   );
 }

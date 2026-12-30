@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MobileMedia } from "../contracts";
-import { downloadPhoto, readTimeline, type MobilePhotosClient } from "./photos";
+import { fetchGridPreviews, downloadPhoto, readTimeline, type MobilePhotosClient } from "./photos";
 
 function fixture(
   overrides: Partial<MobilePhotosClient> = {},
@@ -190,4 +190,40 @@ it("reports actual accepted byte counts and only marks a verified commit complet
  const failed:{verified:boolean}[]=[],partial=sink();
  await expect(downloadPhoto(failing,"photo",partial.media,new AbortController().signal,value=>failed.push(value))).rejects.toThrow("Verification");
  expect(failed.some(value=>value.verified)).toBe(false);expect(partial.committed()).toBe(false);
+});
+
+describe("album grid previews", () => {
+  it("retries only missing or empty thumbnails with the larger preview", async () => {
+    const requests: [string[], number][] = [];
+    const client = fixture({
+      async *iterateThumbnails(uids, type) {
+        requests.push([uids, type]);
+        if (type === 1) {
+          yield {nodeUid: "photo", ok: true, thumbnail: new Uint8Array([1])};
+          yield {nodeUid: "movie", ok: false, error: "no small preview"};
+          yield {nodeUid: "empty", ok: true, thumbnail: new Uint8Array()};
+        } else {
+          for (const nodeUid of uids) yield {nodeUid, ok: true, thumbnail: new Uint8Array([2])};
+        }
+      },
+    });
+    const ids = ["photo", "movie", "empty"];
+    const previews = await fetchGridPreviews(client, ids, new AbortController().signal);
+    expect(requests).toEqual([[ids, 1], [["movie", "empty"], 2]]);
+    expect([...previews.values()].map(bytes => bytes[0])).toEqual([1, 2, 2]);
+  });
+
+  it("stops before requesting a larger preview after scrolling away", async () => {
+    const controller = new AbortController();
+    const types: number[] = [];
+    const client = fixture({
+      async *iterateThumbnails(_, type) {
+        types.push(type);
+        controller.abort();
+        yield {nodeUid: "movie", ok: false, error: "cancelled"};
+      },
+    });
+    await expect(fetchGridPreviews(client, ["movie"], controller.signal)).rejects.toThrow();
+    expect(types).toEqual([1]);
+  });
 });

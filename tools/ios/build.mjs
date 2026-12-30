@@ -46,8 +46,8 @@ if (!["simulator", "device"].includes(mode) || process.argv.some((arg) => arg ==
     if (!existsSync(cli)) throw new Error("Run npm --prefix app ci first");
     if (!existsSync(join(app, "src-tauri/gen/apple/project.yml"))) run(process.execPath, [cli, "ios", "init", "--ci", "--skip-targets-install"], app);
     const apple = join(app, "src-tauri/gen/apple");
-    // Tauri's generated catalogue may retain its default logo. Copy the existing
-    // Photos for Proton desktop-derived iOS artwork on every device/simulator build.
+    // Tauri's generated catalogue may retain its default logo. Copy the dedicated
+    // iOS artwork on every device/simulator build.
     const icons = join(app, "src-tauri/icons/ios");
     const iconSet = join(apple, "Assets.xcassets/AppIcon.appiconset");
     const catalogue = JSON.parse(readFileSync(join(iconSet, "Contents.json"), "utf8"));
@@ -106,7 +106,7 @@ if (!["simulator", "device"].includes(mode) || process.argv.some((arg) => arg ==
         run("ditto", [bundle, join(staging, "Payload", "Photos for Proton.app")]);
         const filename = `Photos-for-Proton-iOS-${version}-unsigned.ipa`;
         const ipa = join(output, filename);
-        run("ditto", ["-c", "-k", "--keepParent", join(staging, "Payload"), ipa]);
+        run("ditto", ["-c", "-k", "--norsrc", "--noextattr", "--noqtn", "--keepParent", join(staging, "Payload"), ipa]);
         const sha256 = createHash("sha256").update(readFileSync(ipa)).digest("hex");
         writeFileSync(`${ipa}.sha256`, `${sha256}  ${filename}\n`);
         console.log(`\nUnsigned device IPA: ${ipa}\nSign it with your sideload tool before installing. This is not an App Store export.`);

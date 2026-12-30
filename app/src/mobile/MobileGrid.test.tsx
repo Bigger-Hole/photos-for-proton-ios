@@ -72,3 +72,22 @@ it("starts each local day on a new row and opens the original index after a part
   expect(open).toHaveBeenCalledWith(4);
  }finally{await act(async()=>root.unmount());vi.unstubAllGlobals();}
 });
+
+it("starts fetching the first tiles while later cache reads are pending", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const items = Array.from({length: 12}, (_, i) => ({uid: String(i), captureTime: 1, tags: []}));
+  let finish!: (value: never[]) => void;
+  const pending = new Promise<never[]>(resolve => { finish = resolve; });
+  const call = vi.fn(async (method: string, {uids}: {uids: string[]}) => {
+    if (method === "getCachedThumbnails") return uids.includes("8") ? pending : [];
+    return uids.map(uid => ({uid, dataUrl: "blob:" + uid}));
+  });
+  const runtime = {call, releaseThumbnails: vi.fn()} as unknown as MobileRuntime;
+  const host = document.createElement("div"), root = createRoot(host);
+  document.body.append(host);
+  try {
+    await act(async () => root.render(<LangProvider><MobileGrid items={items} runtime={runtime} onOpen={() => {}}/></LangProvider>));
+    expect(host.querySelector("img")?.getAttribute("src")).toBe("blob:0");
+    expect(call.mock.calls.some(([method, p]) => method === "getCachedThumbnails" && p.uids.includes("8"))).toBe(true);
+  } finally { await act(async () => root.unmount()); finish([]); host.remove(); vi.unstubAllGlobals(); }
+});

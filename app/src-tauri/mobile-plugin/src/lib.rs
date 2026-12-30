@@ -15,9 +15,11 @@ async fn request<R: Runtime>(app: AppHandle<R>, payload: Value) -> Result<Value,
         .ok_or("Invalid native action")?;
     if !matches!(
         action,
-        "vision_faces"
-            | "vision_text"
+        "vision_text"
             | "vision_preview"
+            | "vision_load"
+            | "vision_save"
+            | "pick_location"
             | "image_metadata"
             | "original_digest"
             | "wifi_connected"

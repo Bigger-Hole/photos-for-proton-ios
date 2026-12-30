@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { useT } from "../lib/i18n";
 import {
-  FaceIcon, SearchIcon, ContentCopyIcon, CalendarViewIcon,
+  SearchIcon, ContentCopyIcon, CalendarViewIcon,
   UploadArrowIcon,
   MapIcon,
   CollectionsIcon,
@@ -20,7 +20,6 @@ import {
 } from "../components/icons";
 import { MOBILE_DESTINATIONS, type MobileRoute } from "./navigation";
 const icons: Record<MobileRoute, typeof NavPhotosIcon> = {
-  people: FaceIcon,
   duplicates: ContentCopyIcon,
   fixdates: CalendarViewIcon,
   map: MapIcon,
@@ -77,6 +76,7 @@ export function MobileNavigation({
       className={pinned ? "mobile-sidebar-wrapper" : "mobile-drawer-backdrop"}
       onClick={pinned ? undefined : onClose}
     >
+      {!pinned && <button type="button" className="mobile-sheet-dismiss" aria-label="Dismiss menu" />}
       <nav
         ref={panel}
         className={pinned ? "mobile-drawer mobile-sidebar" : "mobile-drawer"}
@@ -139,19 +139,17 @@ export function MobileNavigation({
           ))}
         </div>
         <footer>
-          {otherAccounts ? (
-            <details className="mobile-drawer-account">
-              <summary aria-label={`${t("mobile.switchAccount")}: ${email}`}>{email}</summary>
-              <div className="mobile-account-options">{otherAccounts}</div>
-            </details>
-          ) : <p>{email}</p>}
+          <div className="mobile-active-account">
+            <p>{email}</p>
+            <button onClick={onSignOut}>{t("profile.signOut")}</button>
+          </div>
+          {otherAccounts && <div className="mobile-account-options">{otherAccounts}</div>}
           {onAddAccount && (
             <button type="button" onClick={onAddAccount} aria-label={t("mobile.addAccount")} title={t("mobile.addAccount")}>
               <PersonAddIcon size={20} />
             </button>
           )}
           <button onClick={onLock}>{t("mobile.lock")}</button>
-          <button onClick={onSignOut}>{t("profile.signOut")}</button>
         </footer>
       </nav>
     </div>
@@ -182,7 +180,7 @@ export function MobileAlbumLinks({ driveEnabled, onNavigate }: {
   onNavigate: (next: MobileRoute) => void;
 }) {
   const t = useT();
-  const links: MobileRoute[] = ["collection", "map", "offline", "hidden", "people", "shared"];
+  const links: MobileRoute[] = ["collection", "map", "offline", "hidden", "shared"];
   if (driveEnabled) links.push("drive");
   return <div className="mobile-album-links">
     {links.map(key => {

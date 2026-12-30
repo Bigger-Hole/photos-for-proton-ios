@@ -27,6 +27,8 @@ it("lets the user cancel an unfinished fork without opening its late URL", async
             biometricAvailable: true,
             unlocked: false,
           }
+        : method === "accountProfiles"
+          ? { active: "first", profiles: [{ id: "first" }, { id: "second" }] }
         : method === "restoreSession"
           ? { status: "none" }
           : method === "startBrowserLogin"
@@ -60,7 +62,11 @@ it("lets the user cancel an unfinished fork without opening its late URL", async
       [...host.querySelectorAll("button")].find((node) =>
         node.textContent?.includes(label),
       );
+    const chooser = host.querySelector<HTMLDetailsElement>(".mobile-saved-accounts");
+    expect(chooser?.open).toBe(false);
+    expect(button("Account 2")?.closest("details")).toBe(chooser);
     await act(async () => button("Sign in with your browser")!.click());
+    expect(button("Account 2")).toBeUndefined();
     expect(button("Cancel")).toBeDefined();
     await act(async () => button("Cancel")!.click());
     await act(async () => {

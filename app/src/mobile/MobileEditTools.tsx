@@ -1,3 +1,4 @@
+import { MobileSheet } from "./MobileSheet";
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import type { TimelineItem } from "./contracts";
 import type { MobileNodeDetails } from "./proton/organisation";
@@ -23,9 +24,9 @@ export function MobilePhotoEditor({ runtime, item, original, onClose, onSaved }:
     for (const handle of handles.current) void runtime.call("releaseImageHandle", { handle }).catch(() => {});
     handles.current.clear();
   }, [runtime]);
-  return <Suspense fallback={<div className="mobile-dialog-backdrop"><section className="mobile-dialog" role="status">
+  return <Suspense fallback={<MobileSheet dismiss={() => onClose()}><section className="mobile-dialog" role="status">
     <p>Opening editor…</p><button onClick={onClose}>Close</button>
-  </section></div>}>
+  </section></MobileSheet>}>
     <PhotoEditor sourceKey={item.uid} choices={["copy"]} saveFormats={["jpeg", "png"]}
       loadSource={async () => {
         if (controller.current.signal.aborted) controller.current = new AbortController();
@@ -102,6 +103,7 @@ export function MobileEditDetails({ video: originalVideo, kind, runtime, item, o
   const [second, setSecond] = useState(kind === "trim" ? String(originalDuration) : "");
   const [remove, setRemove] = useState(false);
   const [error, setError] = useState(false);
+  const [mapError, setMapError] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(kind === "location");
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -373,9 +375,20 @@ export function MobileEditDetails({ video: originalVideo, kind, runtime, item, o
       return <button type="button" key={name} aria-label={name} aria-pressed={tool === name} onClick={() => setTool(name)}><Icon/></button>;
     })}</nav>
   </form>;
-  return <div className="mobile-dialog-backdrop"><form className="mobile-dialog mobile-edit-form" role="dialog" aria-modal="true" aria-label={title} onSubmit={event => void save(event)}>
+  return <MobileSheet dismiss={() => !busy && onClose()}><form className="mobile-dialog mobile-edit-form" role="dialog" aria-modal="true" aria-label={title} onSubmit={event => void save(event)}>
     <h2>{title}</h2>
-    <p>Enter latitude and longitude or remove the location.</p>
+    <p>Choose a pin in Apple Maps, enter coordinates or remove the location.</p>
+    <button type="button" disabled={busy || remove || loadingLocation} onClick={async () => {
+      setMapError(false);
+      try {
+        const point = await runtime.call("pickLocation", valid ? { latitude: Number(first), longitude: Number(second) } : {}) as {latitude?: number; longitude?: number};
+        if (point.latitude != null && point.longitude != null) {
+          setFirst(point.latitude.toFixed(6));
+          setSecond(point.longitude.toFixed(6));
+        }
+      } catch { setMapError(true); }
+    }}>Choose on map</button>
+    {mapError && <p role="alert">Map unavailable. You can still enter coordinates.</p>}
     {loadingLocation && <p role="status">Reading location…</p>}
     <label>Latitude <input type="number" step="any" value={first} disabled={busy || remove || loadingLocation} onChange={event => seek(event.target.value, setFirst)}/></label>
     <label>Longitude <input type="number" step="any" value={second} disabled={busy || remove || loadingLocation} onChange={event => seek(event.target.value, setSecond)}/></label>
@@ -384,7 +397,7 @@ export function MobileEditDetails({ video: originalVideo, kind, runtime, item, o
     {error && <p role="alert">Could not save the edited copy. Check your connection and retry.</p>}
     <button disabled={!valid || busy || loadingLocation}>{busy ? "Saving…" : "Save a copy"}</button>
     <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
-  </form></div>;
+  </form></MobileSheet>;
 }
 
 export function MobileBulkDates({ runtime, photos, nameDates, onClose, onSaved }: {
@@ -431,7 +444,7 @@ export function MobileBulkDates({ runtime, photos, nameDates, onClose, onSaved }
     setFinished(true);
     if (done > failed) onSaved();
   }
-  return <div className="mobile-dialog-backdrop"><form className="mobile-dialog mobile-edit-form" role="dialog" aria-modal="true" aria-label="Fix dates" onSubmit={event => void save(event)}>
+  return <MobileSheet dismiss={() => !running && onClose()}><form className="mobile-dialog mobile-edit-form" role="dialog" aria-modal="true" aria-label="Fix dates" onSubmit={event => void save(event)}>
     <h2>Fix dates</h2>
     <p>Save corrected copies of {photos.length} selected still photos. The originals stay in your library.</p>
     {nameDates && <label><input type="checkbox" checked={useName} disabled={running || finished} onChange={event => setUseName(event.target.checked)}/> Use each filename’s date</label>}
@@ -444,5 +457,5 @@ export function MobileBulkDates({ runtime, photos, nameDates, onClose, onSaved }
     {!finished && <button disabled={!valid || running}>{running ? "Saving…" : "Save corrected copies"}</button>}
     {running ? <button type="button" onClick={() => { stop.current = true; }}>Stop after current photo</button>
       : <button type="button" onClick={onClose}>{finished ? "Close" : "Cancel"}</button>}
-  </form></div>;
+  </form></MobileSheet>;
 }

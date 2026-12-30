@@ -1152,7 +1152,7 @@ export function createMobilePhotosService(
           check(linked.signal);
           const bytes = await previews?.get(uid).catch(()=>null);
           check(linked.signal);
-          if (bytes) { const url=URL.createObjectURL(new Blob([bytes as BlobPart],{type:"image/jpeg"})); thumbnailUrls.add(url);result.push({uid,url}); }
+          if (bytes?.byteLength) { const url=URL.createObjectURL(new Blob([bytes as BlobPart],{type:"image/jpeg"})); thumbnailUrls.add(url);result.push({uid,url}); }
         }
         return result;
       } catch(error) {for(const item of result){URL.revokeObjectURL(item.url);thumbnailUrls.delete(item.url);}throw error;}
@@ -1162,26 +1162,27 @@ export function createMobilePhotosService(
       const live = active();
       const linked = linkedSignals(live.signal, signal);
       const result: { uid: string; url: string }[] = [];
+      // Vision consumes bytes directly. WKWebView can block fetch(blob:) under connect-src.
+      const add = (uid: string, bytes: Uint8Array) => {
+        check(linked.signal);
+        if (analysis) {
+          if (bytes.byteLength && bytes.byteLength <= 1_500_000)
+            result.push({ uid, url: "data:image/jpeg;base64," + bytes.toBase64() });
+          return;
+        }
+        const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/jpeg" }));
+        thumbnailUrls.add(url);
+        result.push({ uid, url });
+      };
       try {
         if (offlineMode && deps.media.offlineThumbnails) {
           for (const item of await deps.media.offlineThumbnails(uids)) {
-            check(linked.signal);
-            const url = URL.createObjectURL(
-              new Blob([item.thumbnail as BlobPart], { type: "image/jpeg" }),
-            );
-            thumbnailUrls.add(url);
-            result.push({ uid: item.uid, url });
+            add(item.uid, new Uint8Array(item.thumbnail));
           }
           return result;
         }
         const missing: string[] = [], revisions = new Map<string, string>();
-        const add = (uid: string, bytes: Uint8Array) => {
-          check(linked.signal);
-          const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/jpeg" }));
-          thumbnailUrls.add(url); result.push({ uid, url });
-        };
-        // Prefer larger previews for Vision. Small cached grid tiles often make
-        // faces smaller than the detector's minimum crop.
+        // Prefer larger previews for object and scene classification.
         if (analysis && uids.length === 1) {
           try {
             for await (const item of live.client.iterateThumbnails(uids, ThumbnailType.Type2, linked.signal)) {
@@ -1195,7 +1196,7 @@ export function createMobilePhotosService(
           }
         }
         const candidates = await Promise.all([...new Set(uids)].slice(0, 8).map(async uid => {
-          const revision = await thumbnailRevision(live.client, uid);
+          const revision = await thumbnailRevision(live.client, uid).catch(() => "");
           check(linked.signal);
           const cached = revision ? await previews?.get(uid, revision).catch(() => null) : null;
           return { uid, revision, cached };
@@ -1203,19 +1204,14 @@ export function createMobilePhotosService(
         for (const { uid, revision, cached } of candidates) {
           check(linked.signal);
           revisions.set(uid, revision);
-          if (cached) add(uid, cached);
+          if (cached?.byteLength) add(uid, cached);
           else missing.push(uid);
         }
         const downloaded: {uid:string;revision:string;bytes:Uint8Array}[]=[];
-        if (missing.length) for await (const item of live.client.iterateThumbnails(missing, ThumbnailType.Type1, linked.signal)) {
-          check(linked.signal);
-          if (item.ok) {
-            const bytes = new Uint8Array(item.thumbnail);
-            add(item.nodeUid, bytes);
-            const revision = revisions.get(item.nodeUid);
-            if (revision) downloaded.push({uid:item.nodeUid,revision,bytes});
-            check(linked.signal);
-          }
+        for (const [uid, bytes] of await fetchGridPreviews(live.client, missing, linked.signal)) {
+          add(uid, bytes);
+          const revision = revisions.get(uid);
+          if (revision) downloaded.push({uid, revision, bytes});
         }
         if (downloaded.length) void previews?.putMany(downloaded).catch(() => {});
         check(linked.signal);
@@ -1330,4 +1326,29 @@ export function createMobilePhotosService(
       await Promise.all(handles.map((handle) => deps.media.discard(handle)));
     },
   };
+}
+
+// Proton can provide only the larger preview for an album item. Keep successful
+// tiles even if another item fails, and never fetch originals for the grid.
+export async function fetchGridPreviews(client: MobilePhotosClient, uids: string[], signal: AbortSignal) {
+  const pending = new Set(uids);
+  const previews = new Map<string, Uint8Array>();
+  for (const type of [ThumbnailType.Type1, ThumbnailType.Type2]) {
+    check(signal);
+    if (!pending.size) break;
+    try {
+      for await (const item of client.iterateThumbnails([...pending], type, signal)) {
+        check(signal);
+        if (!item.ok || !pending.has(item.nodeUid) || !item.thumbnail.byteLength ||
+            item.thumbnail.byteLength > 1_500_000) continue;
+        pending.delete(item.nodeUid);
+        previews.set(item.nodeUid, new Uint8Array(item.thumbnail));
+      }
+    } catch (error) {
+      check(signal);
+      if (type === ThumbnailType.Type2 && !previews.size) throw error;
+    }
+  }
+  check(signal);
+  return previews;
 }

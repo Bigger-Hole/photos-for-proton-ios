@@ -7,6 +7,25 @@ private final class RecordKey: SecureItems {
  func clear() throws { data = nil }
 }
 final class ProtectedRecordsTests: XCTestCase {
+ func testVisualIndexMigrationKeepsObjectLabels() throws {
+  let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: root) }
+  var keys: [String: RecordKey] = [:]
+  let store = ProtectedRecordsStore(root: root, account: { "fixture" }, keyItems: { id in
+   if let item = keys[id] { return item }
+   let item = RecordKey()
+   keys[id] = item
+   return item
+  })
+  try store.write(name: "vision-faces", value: "old")
+  try store.write(name: "vision-index", value: #"[["uid",{"captureTime":1,"terms":["dog"],"people":[1]}]]"#)
+  let migrated = try store.loadVisualIndex()
+  XCTAssertNil(try store.read(name: "vision-faces"))
+  XCTAssertFalse(migrated.contains("people"))
+  XCTAssertTrue(migrated.contains("dog"))
+  XCTAssertEqual(try store.loadVisualIndex(), migrated)
+ }
+
  func testAccountAndPurposeIsolationPersistenceAndLockRefusal() throws {
   let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
   defer { try? FileManager.default.removeItem(at: root) }

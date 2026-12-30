@@ -11,8 +11,12 @@ export async function drivePage(iterator: AsyncIterator<any>, signal: AbortSigna
     if (next.done) return { items, done: true };
     const node = next.value;
     const mime = node.mediaType ?? "";
-    if (browse && node.type !== "folder" && /^(image|video)\//.test(mime)) {
-      items.push({ uid: node.uid, name: nodeName(node), folder: false, mime, captureTime: toMillis(node.creationTime) || 0 });
+    if (browse && (node.type === "folder" || /^(image|video)\//.test(mime))) {
+      const captureTime = toMillis(node.photo?.captureTime)
+        || toMillis(node.activeRevision?.claimedModificationTime)
+        || toMillis(node.folder?.claimedModificationTime)
+        || toMillis(node.creationTime) || toMillis(node.modificationTime) || 0;
+      items.push({ uid: node.uid, name: nodeName(node), folder: node.type === "folder", mime, captureTime });
       continue;
     }
     if (node.type === "folder" || supportedDriveMedia(node.mediaType ?? "")) items.push({ uid: node.uid, name: nodeName(node), folder: node.type === "folder", mime: node.mediaType ?? "" });
